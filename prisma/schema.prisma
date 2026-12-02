@@ -72,6 +72,7 @@ model BatchItem {
   tipoDoc        String // PIX | REC | BOL
   valor          Decimal   @db.Decimal(14, 2)
   vencimento     String // data_vencimento (dd/mm/aaaa, como a Omie retorna)
+  contato        String? // nome do contato (p/ personalizar a mensagem)
   numeroWhatsapp String?
   status         String    @default("fila") // fila | enviando | enviado | erro
   erroMsg        String?

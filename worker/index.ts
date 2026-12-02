@@ -1,23 +1,25 @@
 import "dotenv/config";
-import { getBoss, QUEUE_ENVIO } from "../lib/queue";
+import { getBoss, QUEUE_LOTE } from "../lib/queue";
+import { processarLote } from "../lib/envio";
 
 /**
- * Worker de envio (Fase 0: esqueleto).
- * Roda como processo separado (PM2). Consome a fila item a item.
- *
- * Fase 3 preenche o handler: buscar o BatchItem, chamar Omie
- * (ObterBoleto / ObterPix) e ConsultarCliente, enviar via Evolution,
- * atualizar o status e aplicar o delay anti-bloqueio (5–60s) entre itens.
+ * Worker de envio. Roda como processo separado (PM2), ao lado do Next.
+ * Consome a fila de lotes e processa cada um item a item (Omie -> Evolution),
+ * com delay anti-bloqueio. A lógica fica em lib/envio.ts.
  */
 async function main() {
   const boss = await getBoss();
-  await boss.createQueue(QUEUE_ENVIO);
+  await boss.createQueue(QUEUE_LOTE);
 
-  console.log(`[worker] online — ouvindo a fila "${QUEUE_ENVIO}"`);
+  console.log(`[worker] online — ouvindo a fila "${QUEUE_LOTE}"`);
 
-  await boss.work<{ itemId: string }>(QUEUE_ENVIO, async ([job]) => {
-    const { itemId } = job.data;
-    console.log(`[worker] item ${itemId} recebido (envio real chega na Fase 3)`);
+  await boss.work(QUEUE_LOTE, async (jobs) => {
+    for (const job of jobs) {
+      const { batchId } = job.data as { batchId: string };
+      console.log(`[worker] processando lote ${batchId}`);
+      await processarLote(batchId);
+      console.log(`[worker] lote ${batchId} finalizado`);
+    }
   });
 }
 

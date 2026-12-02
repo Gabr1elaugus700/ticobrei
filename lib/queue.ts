@@ -2,11 +2,11 @@ import PgBoss from "pg-boss";
 
 /**
  * Fila de envio em cima do Postgres (pg-boss).
- * O clique "Disparar" só enfileira; o worker (worker/index.ts) consome
- * item a item respeitando o delay anti-bloqueio.
+ * O disparo só enfileira o lote; o worker (worker/index.ts) consome e
+ * processa item a item respeitando o delay anti-bloqueio.
  */
 
-export const QUEUE_ENVIO = "envio-item";
+export const QUEUE_LOTE = "enviar-lote";
 
 let boss: PgBoss | null = null;
 
@@ -18,4 +18,11 @@ export async function getBoss(): Promise<PgBoss> {
   boss.on("error", (err) => console.error("[pg-boss]", err));
   await boss.start();
   return boss;
+}
+
+/** Enfileira um lote para o worker processar. */
+export async function enfileirarLote(batchId: string): Promise<void> {
+  const b = await getBoss();
+  await b.createQueue(QUEUE_LOTE);
+  await b.send(QUEUE_LOTE, { batchId });
 }

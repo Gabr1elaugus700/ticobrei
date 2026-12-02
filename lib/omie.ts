@@ -185,3 +185,44 @@ export function nomeContato(cliente: OmieCliente): string {
     ""
   );
 }
+
+// ---- Boleto / PIX de um título --------------------------------------------
+
+export type OmieBoleto = {
+  cLinkBoleto?: string;
+  cNumBoleto?: string;
+  cCodBarras?: string;
+  cGerado?: string; // "S" quando já gerado
+  cCodStatus?: string;
+  cMensalStatus?: string;
+};
+
+export async function obterBoleto(
+  nCodTitulo: string,
+  creds: OmieCreds
+): Promise<OmieBoleto> {
+  return omieCall<OmieBoleto>(
+    "financas/contareceberboleto",
+    "ObterBoleto",
+    { nCodTitulo: Number(nCodTitulo) },
+    creds
+  );
+}
+
+export type OmiePix = {
+  cUrlPix?: string;
+  cEmv?: string;
+  cStatus?: string;
+};
+
+export async function obterPix(
+  nCodTitulo: string,
+  creds: OmieCreds
+): Promise<OmiePix> {
+  return omieCall<OmiePix>(
+    "financas/pix",
+    "ObterPix",
+    { nCodTitulo: Number(nCodTitulo) },
+    creds
+  );
+}

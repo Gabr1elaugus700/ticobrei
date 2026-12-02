@@ -6,7 +6,8 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getTenantAtual, credenciaisOmie } from "@/lib/tenant";
-import { consultarCliente, montarNumero } from "@/lib/omie";
+import { consultarCliente, montarNumero, nomeContato } from "@/lib/omie";
+import { enfileirarLote } from "@/lib/queue";
 
 const itemSchema = z.object({
   codLancamento: z.string().min(1),
@@ -31,13 +32,19 @@ export async function criarLote(itensRaw: unknown): Promise<void> {
 
   const creds = credenciaisOmie(tenant);
   const codigosUnicos = [...new Set(itens.map((i) => i.codCliente))];
-  const telefones = new Map<string, string | null>();
+  const dadosCliente = new Map<
+    string,
+    { numero: string | null; contato: string }
+  >();
   for (const cod of codigosUnicos) {
     try {
       const cliente = await consultarCliente(cod, creds);
-      telefones.set(cod, montarNumero(cliente));
+      dadosCliente.set(cod, {
+        numero: montarNumero(cliente),
+        contato: nomeContato(cliente),
+      });
     } catch {
-      telefones.set(cod, null);
+      dadosCliente.set(cod, { numero: null, contato: "" });
     }
   }
 
@@ -47,20 +54,52 @@ export async function criarLote(itensRaw: unknown): Promise<void> {
       criadoPorId: userId,
       status: "rascunho",
       itens: {
-        create: itens.map((i) => ({
-          codLancamento: i.codLancamento,
-          codCliente: i.codCliente,
-          tipoDoc: i.tipoDoc,
-          valor: i.valor,
-          vencimento: i.vencimento,
-          numeroWhatsapp: telefones.get(i.codCliente) ?? null,
-          status: "fila",
-        })),
+        create: itens.map((i) => {
+          const d = dadosCliente.get(i.codCliente);
+          return {
+            codLancamento: i.codLancamento,
+            codCliente: i.codCliente,
+            tipoDoc: i.tipoDoc,
+            valor: i.valor,
+            vencimento: i.vencimento,
+            contato: d?.contato || null,
+            numeroWhatsapp: d?.numero ?? null,
+            status: "fila",
+          };
+        }),
       },
     },
   });
 
   redirect(`/lotes/${batch.id}`);
+}
+
+/** Dispara o lote: marca como "enviando" e enfileira para o worker. */
+export async function dispararLote(batchId: string): Promise<void> {
+  const tenant = await getTenantAtual();
+  if (!tenant) throw new Error("Sessão inválida.");
+
+  const batch = await prisma.sendBatch.findUnique({
+    where: { id: batchId },
+    include: { _count: { select: { itens: true } } },
+  });
+  if (!batch || batch.tenantId !== tenant.id) {
+    throw new Error("Lote não encontrado.");
+  }
+  if (batch.status !== "rascunho") {
+    throw new Error("Este lote já foi disparado.");
+  }
+  if (batch._count.itens === 0) {
+    throw new Error("Lote vazio.");
+  }
+
+  await prisma.sendBatch.update({
+    where: { id: batchId },
+    data: { status: "enviando" },
+  });
+  await enfileirarLote(batchId);
+
+  revalidatePath(`/lotes/${batchId}`);
 }
 
 /** Remove um item do lote (só do próprio tenant). */
