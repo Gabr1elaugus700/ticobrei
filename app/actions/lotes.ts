@@ -119,6 +119,34 @@ export async function removerItem(itemId: string): Promise<void> {
   revalidatePath(`/lotes/${item.batchId}`);
 }
 
+/** Reenvia os itens que falharam: reseta erros para a fila e reenfileira. */
+export async function reenviarErros(batchId: string): Promise<void> {
+  const tenant = await getTenantAtual();
+  if (!tenant) throw new Error("Sessão inválida.");
+
+  const batch = await prisma.sendBatch.findUnique({ where: { id: batchId } });
+  if (!batch || batch.tenantId !== tenant.id) {
+    throw new Error("Lote não encontrado.");
+  }
+
+  const comErro = await prisma.batchItem.count({
+    where: { batchId, status: "erro" },
+  });
+  if (comErro === 0) throw new Error("Não há itens com erro para reenviar.");
+
+  await prisma.batchItem.updateMany({
+    where: { batchId, status: "erro" },
+    data: { status: "fila", erroMsg: null },
+  });
+  await prisma.sendBatch.update({
+    where: { id: batchId },
+    data: { status: "enviando" },
+  });
+  await enfileirarLote(batchId);
+
+  revalidatePath(`/lotes/${batchId}`);
+}
+
 /** Descarta o lote inteiro (só do próprio tenant). */
 export async function excluirLote(batchId: string): Promise<void> {
   const tenant = await getTenantAtual();

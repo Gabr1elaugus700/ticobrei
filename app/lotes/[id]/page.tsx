@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getTenantAtual } from "@/lib/tenant";
 import { removerItem, excluirLote } from "@/app/actions/lotes";
 import { DispararButton } from "@/components/DispararButton";
+import { ReenviarButton } from "@/components/ReenviarButton";
 import { LoteView, type LoteItemView } from "@/components/LoteView";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,8 @@ export default async function LotePage({
     erroMsg: i.erroMsg,
   }));
 
+  const erros = itens.filter((i) => i.status === "erro").length;
+
   async function descartar() {
     "use server";
     await excluirLote(id);
@@ -65,6 +68,11 @@ export default async function LotePage({
       }
       slotDisparar={
         <DispararButton batchId={batch.id} disabled={itens.length === 0} />
+      }
+      slotReenviar={
+        batch.status === "concluido" && erros > 0 ? (
+          <ReenviarButton batchId={batch.id} />
+        ) : undefined
       }
     />
   );

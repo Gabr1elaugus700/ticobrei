@@ -35,6 +35,7 @@ export function LoteView({
   botaoRemover,
   slotDescartar,
   slotDisparar,
+  slotReenviar,
 }: {
   tenantNome: string;
   status: string;
@@ -43,6 +44,7 @@ export function LoteView({
   botaoRemover?: (itemId: string) => ReactNode;
   slotDescartar?: ReactNode;
   slotDisparar?: ReactNode;
+  slotReenviar?: ReactNode;
 }) {
   const total = itens.reduce((s, i) => s + i.valor, 0);
   const enviados = itens.filter((i) => i.status === "enviado").length;
@@ -240,9 +242,12 @@ export function LoteView({
               Enviando ({enviados}/{itens.length})...
             </div>
           ) : (
-            <div className="ml-auto text-sm text-brand-ink/70">
-              Concluído: {enviados} enviado(s)
-              {erros > 0 && `, ${erros} com erro`}.
+            <div className="ml-auto flex items-center gap-4">
+              <span className="text-sm text-brand-ink/70">
+                Concluído: {enviados} enviado(s)
+                {erros > 0 && `, ${erros} com erro`}.
+              </span>
+              {slotReenviar}
             </div>
           )}
         </div>
