@@ -1,0 +1,82 @@
+// TicoBrei — schema inicial (Fase 0)
+// Banco: Postgres (VPS). Multi-tenant desde o inicio.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id    String @id @default(cuid())
+  nome  String
+  slug  String @unique
+
+  // Credenciais criptografadas (AES-256-GCM) — nunca em texto puro.
+  omieAppKey        String
+  omieAppSecret     String
+  evolutionBaseUrl  String
+  evolutionInstance String
+  evolutionApiKey   String
+
+  // Marca / mensagem
+  mensagemTemplate String
+  logoUrl          String?
+  corPrimaria      String  @default("#16A34A")
+  whatsappAdmin    String? // recebe avisos de erro de envio
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users   User[]
+  batches SendBatch[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email     String   @unique
+  nome      String?
+  senhaHash String
+  role      String   @default("operador") // super_admin | admin_escritorio | operador
+  createdAt DateTime @default(now())
+
+  batches SendBatch[]
+
+  @@index([tenantId])
+}
+
+model SendBatch {
+  id          String      @id @default(cuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  criadoPorId String
+  criadoPor   User        @relation(fields: [criadoPorId], references: [id])
+  status      String      @default("rascunho") // rascunho | enviando | concluido
+  criadoEm    DateTime    @default(now())
+  itens       BatchItem[]
+
+  @@index([tenantId])
+}
+
+model BatchItem {
+  id             String    @id @default(cuid())
+  batchId        String
+  batch          SendBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  codLancamento  String // codigo_lancamento_omie (nCodTitulo)
+  codCliente     String // codigo_cliente_fornecedor
+  tipoDoc        String // PIX | REC | BOL
+  valor          Decimal   @db.Decimal(14, 2)
+  vencimento     String // data_vencimento (dd/mm/aaaa, como a Omie retorna)
+  numeroWhatsapp String?
+  status         String    @default("fila") // fila | enviando | enviado | erro
+  erroMsg        String?
+  enviadoEm      DateTime?
+
+  @@index([batchId])
+  @@index([status])
+}
