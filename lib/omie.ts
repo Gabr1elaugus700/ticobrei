@@ -145,3 +145,43 @@ export async function mapaClientes(
 
   return mapa;
 }
+
+// ---- Consulta de um cliente (telefone / contato) --------------------------
+
+export type OmieCliente = {
+  codigo_cliente_omie?: number;
+  razao_social?: string;
+  nome_fantasia?: string;
+  contato?: string;
+  telefone1_ddd?: string;
+  telefone1_numero?: string;
+};
+
+export async function consultarCliente(
+  codCliente: string,
+  creds: OmieCreds
+): Promise<OmieCliente> {
+  return omieCall<OmieCliente>(
+    "geral/clientes",
+    "ConsultarCliente",
+    { codigo_cliente_omie: Number(codCliente) },
+    creds
+  );
+}
+
+/** Monta o número no formato da Evolution: 55 + DDD + número (só dígitos). */
+export function montarNumero(cliente: OmieCliente): string | null {
+  const ddd = (cliente.telefone1_ddd ?? "").replace(/\D/g, "");
+  const num = (cliente.telefone1_numero ?? "").replace(/\D/g, "");
+  if (!ddd || !num) return null;
+  return `55${ddd}${num}`;
+}
+
+export function nomeContato(cliente: OmieCliente): string {
+  return (
+    cliente.contato?.trim() ||
+    cliente.nome_fantasia?.trim() ||
+    cliente.razao_social?.trim() ||
+    ""
+  );
+}

@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { GrupoTipo, TituloRow } from "@/lib/boletos";
 import { formatBRL, parseDataOmie } from "@/lib/format";
+import { criarLote } from "@/app/actions/lotes";
 
 type FiltroTipo = "todos" | "boleto" | "pix";
 
@@ -29,6 +30,7 @@ export function BoletosTable({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isCreating, startCreating] = useTransition();
 
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState<FiltroTipo>("todos");
@@ -280,16 +282,30 @@ export function BoletosTable({
         </span>
         <button
           type="button"
-          disabled={selecionadas.length === 0}
+          disabled={selecionadas.length === 0 || isCreating}
           onClick={() =>
-            alert(
-              "A criação do lote e o disparo entram na Fase 2/3. Seleção pronta: " +
-                selecionadas.map((r) => r.codLancamento).join(", ")
-            )
+            startCreating(async () => {
+              try {
+                await criarLote(
+                  selecionadas.map((r) => ({
+                    codLancamento: r.codLancamento,
+                    codCliente: r.codCliente,
+                    tipoDoc: r.tipoDoc,
+                    valor: r.valor,
+                    vencimento: r.vencimento,
+                  }))
+                );
+              } catch (e) {
+                alert(
+                  "Não consegui criar o lote: " +
+                    (e instanceof Error ? e.message : "erro desconhecido")
+                );
+              }
+            })
           }
           className="rounded-lg bg-brand-success px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Preparar envio →
+          {isCreating ? "Preparando..." : "Preparar envio →"}
         </button>
       </div>
     </div>
