@@ -13,13 +13,21 @@ async function main() {
 
   console.log(`[worker] online — ouvindo a fila "${QUEUE_LOTE}"`);
 
-  await boss.work(QUEUE_LOTE, async (jobs) => {
-    for (const job of jobs) {
-      const { batchId } = job.data as { batchId: string };
-      console.log(`[worker] processando lote ${batchId}`);
-      await processarLote(batchId);
-      console.log(`[worker] lote ${batchId} finalizado`);
-    }
+  // batchSize > 1: lotes de instâncias diferentes rodam em paralelo.
+  // A serialização por instância Evolution é feita dentro de processarLote.
+  await boss.work(QUEUE_LOTE, { batchSize: 10 }, async (jobs) => {
+    await Promise.all(
+      jobs.map(async (job) => {
+        const { batchId } = job.data as { batchId: string };
+        console.log(`[worker] processando lote ${batchId}`);
+        try {
+          await processarLote(batchId);
+          console.log(`[worker] lote ${batchId} finalizado`);
+        } catch (e) {
+          console.error(`[worker] lote ${batchId} falhou:`, e);
+        }
+      })
+    );
   });
 }
 

@@ -3,6 +3,7 @@ import { credenciaisOmie, credenciaisEvolution } from "./creds";
 import { obterBoleto, obterPix } from "./omie";
 import { enviarTexto, enviarDocumento } from "./evolution";
 import { formatNumero } from "./format";
+import { runExclusive } from "./mutex";
 
 const DELAY_MIN_S = 5;
 const DELAY_MAX_S = 60;
@@ -54,6 +55,11 @@ export async function processarLote(batchId: string): Promise<void> {
 
   const pendentes = batch.itens.filter((i) => i.status !== "enviado");
 
+  // Serializa os envios por instância Evolution: dois lotes na mesma
+  // instância nunca enviam ao mesmo tempo; instâncias diferentes rodam
+  // em paralelo.
+  const instanceKey = `${evo.baseUrl}|${evo.instance}`;
+  await runExclusive(instanceKey, async () => {
   for (let idx = 0; idx < pendentes.length; idx++) {
     const item = pendentes[idx];
 
@@ -114,6 +120,7 @@ export async function processarLote(batchId: string): Promise<void> {
       await sleep(delayAleatorioMs());
     }
   }
+  });
 
   await prisma.sendBatch.update({
     where: { id: batchId },

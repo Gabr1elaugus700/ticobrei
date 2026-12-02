@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { sair } from "@/app/actions/auth";
 
-type Active = "boletos" | "historico" | "config";
+type Active = "boletos" | "historico" | "config" | "admin";
 
 export function AppHeader({
   tenantNome,
@@ -15,12 +15,16 @@ export function AppHeader({
   active: Active;
 }) {
   const podeConfig = role === "admin_escritorio" || role === "super_admin";
+  const ehSuperAdmin = role === "super_admin";
 
   const links: { href: string; label: string; key: Active }[] = [
     { href: "/", label: "Boletos", key: "boletos" },
     { href: "/lotes", label: "Histórico", key: "historico" },
     ...(podeConfig
       ? [{ href: "/config", label: "Config", key: "config" as Active }]
+      : []),
+    ...(ehSuperAdmin
+      ? [{ href: "/admin", label: "Admin", key: "admin" as Active }]
       : []),
   ];
 

@@ -58,6 +58,39 @@ async function main() {
     },
   });
 
+  // Super-admin (dono da plataforma), opcional via env.
+  const saEmail = process.env.SEED_SUPERADMIN_EMAIL;
+  if (saEmail) {
+    const owner = await prisma.tenant.upsert({
+      where: { slug: "ticobrei" },
+      update: {},
+      create: {
+        nome: "TicoBrei (plataforma)",
+        slug: "ticobrei",
+        omieAppKey: encrypt("-"),
+        omieAppSecret: encrypt("-"),
+        evolutionBaseUrl: "-",
+        evolutionInstance: "-",
+        evolutionApiKey: encrypt("-"),
+        mensagemTemplate: "-",
+        corPrimaria: "#16A34A",
+      },
+    });
+    const saSenha = process.env.SEED_SUPERADMIN_SENHA ?? "mudar123";
+    await prisma.user.upsert({
+      where: { email: saEmail },
+      update: {},
+      create: {
+        tenantId: owner.id,
+        email: saEmail,
+        nome: "Super Admin",
+        senhaHash: await bcrypt.hash(saSenha, 10),
+        role: "super_admin",
+      },
+    });
+    console.log(`✔ Super-admin: ${saEmail}`);
+  }
+
   console.log(`✔ Seed concluído: tenant "${tenant.nome}" (${slug}) + usuário ${email}`);
 }
 
