@@ -15,11 +15,17 @@ export type LoteItemView = {
   erroMsg: string | null;
 };
 
-const STATUS_ITEM: Record<string, { label: string; cls: string }> = {
-  fila: { label: "na fila", cls: "bg-gray-100 text-gray-600" },
-  enviando: { label: "enviando", cls: "bg-tico-pele/50 text-brand-ink" },
-  enviado: { label: "enviado", cls: "bg-brand-soft text-brand-strong" },
-  erro: { label: "erro", cls: "bg-red-50 text-red-700" },
+const STATUS_ITEM: Record<string, { label: string; cls: string; dot: string }> = {
+  fila: { label: "Na fila", cls: "bg-canvas text-muted", dot: "#9AA3B8" },
+  enviando: { label: "Enviando", cls: "bg-soon/10 text-soon", dot: "#E8913A" },
+  enviado: { label: "Enviado", cls: "bg-received/10 text-received", dot: "#0E9F6E" },
+  erro: { label: "Erro", cls: "bg-overdue/10 text-overdue", dot: "#E0475B" },
+};
+
+const STATUS_LOTE: Record<string, { label: string; cls: string }> = {
+  rascunho: { label: "Rascunho", cls: "bg-brand-soft text-brand-strong" },
+  enviando: { label: "Enviando", cls: "bg-soon/10 text-soon" },
+  concluido: { label: "Concluído", cls: "bg-received/10 text-received" },
 };
 
 /**
@@ -59,199 +65,178 @@ export function LoteView({
     <div className="min-h-screen">
       {isEnviando && autoRefresh && <AutoRefresh intervalMs={4000} />}
 
-      <header className="flex items-center justify-between border-b border-brand-soft bg-white px-6 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-primary font-bold text-white">
-            T
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-5 sm:px-8">
+          <div className="flex items-center gap-3">
+            <span
+              className="grid h-8 w-8 place-items-center rounded-[10px] shadow-sm"
+              style={{ background: "linear-gradient(135deg,#2A2275,#4B3BEB 55%,#FF9E6D 140%)" }}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3 15h18" stroke="white" strokeWidth="2" strokeLinecap="round" />
+                <path d="M6.5 15a5.5 5.5 0 0 1 11 0" fill="rgba(255,255,255,.95)" />
+              </svg>
+            </span>
+            <div>
+              <p className="text-[14px] font-semibold text-ink">{tenantNome}</p>
+              <p className="text-[12px] text-muted">
+                {isRascunho ? "Confirmação do lote" : "Acompanhamento do envio"}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-semibold text-brand-ink">{tenantNome}</p>
-            <p className="text-xs text-brand-ink/60">
-              {isRascunho ? "Confirmação do lote" : "Acompanhamento do envio"}
-            </p>
-          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink shadow-sm transition hover:bg-canvas"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            Voltar
+          </Link>
         </div>
-        <Link
-          href="/"
-          className="rounded-lg border border-brand-soft px-3 py-1.5 text-sm font-medium text-brand-ink transition hover:bg-brand-soft/50"
-        >
-          ← Voltar à lista
-        </Link>
       </header>
 
-      <main className="mx-auto max-w-5xl p-6">
+      <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
         <div className="mb-1 flex items-center gap-3">
-          <h1 className="text-2xl font-semibold text-brand-ink">
+          <h1 className="font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">
             {isRascunho ? "Revisar envio" : "Envio do lote"}
           </h1>
-          <span className="rounded-full bg-brand-soft px-3 py-0.5 text-xs font-medium text-brand-strong">
-            {status}
+          <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${STATUS_LOTE[status]?.cls ?? "bg-canvas text-muted"}`}>
+            {STATUS_LOTE[status]?.label ?? status}
           </span>
         </div>
-        <p className="mb-6 text-brand-ink/60">
+        <p className="mb-6 text-[14px] text-muted">
           {isRascunho
             ? "Confira os destinatários antes de disparar. Remova o que não deve ser enviado."
             : isEnviando
-              ? "Enviando... esta tela atualiza sozinha."
+              ? "Enviando… esta tela atualiza sozinha."
               : "Envio concluído."}
         </p>
 
         {/* Resumo */}
-        <div className="mb-4 flex flex-wrap gap-x-8 gap-y-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-          <div>
-            <p className="text-xs text-brand-ink/60">Itens</p>
-            <p className="text-lg font-semibold text-brand-ink">{itens.length}</p>
-          </div>
-          <div>
-            <p className="text-xs text-brand-ink/60">Total</p>
-            <p className="text-lg font-semibold text-brand-ink">
-              {formatBRL(total)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-brand-ink/60">Enviados</p>
-            <p className="text-lg font-semibold text-brand-strong">
-              {enviados}/{itens.length}
-            </p>
-          </div>
-          {erros > 0 && (
-            <div>
-              <p className="text-xs text-brand-ink/60">Erros</p>
-              <p className="text-lg font-semibold text-red-600">{erros}</p>
-            </div>
-          )}
+        <div className="mb-4 flex flex-wrap gap-x-10 gap-y-3 rounded-2xl border border-line bg-surface p-5 shadow-card">
+          <Stat rotulo="Itens" valor={String(itens.length)} />
+          <Stat rotulo="Total" valor={formatBRL(total)} />
+          <Stat rotulo="Enviados" valor={`${enviados}/${itens.length}`} cor="text-received" />
+          {erros > 0 && <Stat rotulo="Erros" valor={String(erros)} cor="text-overdue" />}
           {isRascunho && semTelefone > 0 && (
-            <div>
-              <p className="text-xs text-brand-ink/60">Sem telefone</p>
-              <p className="text-lg font-semibold text-red-600">{semTelefone}</p>
-            </div>
+            <Stat rotulo="Sem telefone" valor={String(semTelefone)} cor="text-overdue" />
           )}
         </div>
 
         {!isRascunho && (
-          <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-brand-soft">
-            <div
-              className="h-full bg-brand-success transition-all"
-              style={{ width: `${pct}%` }}
-            />
+          <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-line">
+            <div className="h-full rounded-full bg-received transition-all" style={{ width: `${pct}%` }} />
           </div>
         )}
 
         {isRascunho && semTelefone > 0 && (
-          <div className="mb-4 rounded-xl bg-tico-pele/30 px-4 py-3 text-sm text-brand-ink">
-            ⚠️ {semTelefone} item(ns) sem telefone cadastrado na Omie — não serão
-            enviados. Cadastre o telefone 1 do cliente ou remova o item.
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-soon/20 bg-soon/5 px-4 py-3 text-sm text-ink">
+            <svg className="mt-0.5 shrink-0 text-soon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <span>
+              <strong className="font-semibold">{semTelefone}</strong> item(ns) sem telefone cadastrado na Omie — não serão enviados. Cadastre o telefone 1 do cliente ou remova o item.
+            </span>
           </div>
         )}
 
         {/* Itens */}
-        <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-brand-soft">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-brand-soft bg-brand-soft/30 text-left text-xs uppercase tracking-wide text-brand-ink/60">
-                <th className="px-4 py-3">Cliente</th>
-                <th className="px-4 py-3">Tipo</th>
-                <th className="px-4 py-3">Vencimento</th>
-                <th className="px-4 py-3 text-right">Valor</th>
-                <th className="px-4 py-3">Destino</th>
-                <th className="px-4 py-3">Status</th>
-                {isRascunho && botaoRemover && <th className="px-4 py-3"></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {itens.map((item) => {
-                const st = STATUS_ITEM[item.status] ?? STATUS_ITEM.fila;
-                return (
-                  <tr
-                    key={item.id}
-                    className="border-b border-brand-soft/60 last:border-0"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-brand-ink">
-                        {item.contato || `Cliente ${item.codCliente}`}
-                      </div>
-                      <div className="text-xs text-brand-ink/50">
-                        cód. {item.codCliente}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand-strong">
-                        {item.tipoDoc || "—"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-brand-ink/80">
-                      {item.vencimento || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium text-brand-ink">
-                      {formatBRL(item.valor)}
-                    </td>
-                    <td className="px-4 py-3">
-                      {item.numeroWhatsapp ? (
-                        <span className="text-brand-ink/80">
-                          {item.numeroWhatsapp}
-                        </span>
-                      ) : (
-                        <span className="text-red-600">sem telefone</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${st.cls}`}
-                        title={item.erroMsg ?? undefined}
-                      >
-                        {st.label}
-                      </span>
-                      {item.status === "erro" && item.erroMsg && (
-                        <p className="mt-1 max-w-[220px] text-xs text-red-600/80">
-                          {item.erroMsg}
-                        </p>
-                      )}
-                    </td>
-                    {isRascunho && botaoRemover && (
-                      <td className="px-4 py-3 text-right">
-                        {botaoRemover(item.id)}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-              {itens.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={isRascunho && botaoRemover ? 7 : 6}
-                    className="px-4 py-12 text-center text-brand-ink/50"
-                  >
-                    Lote vazio. Volte à lista e selecione os títulos.
-                  </td>
+        <div className="overflow-hidden rounded-[16px] border border-line bg-surface shadow-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-[14px]">
+              <thead>
+                <tr className="border-b border-line text-left text-[12px] font-semibold text-muted">
+                  <th className="px-4 py-3 pl-5">Cliente</th>
+                  <th className="px-3 py-3">Tipo</th>
+                  <th className="px-3 py-3">Vencimento</th>
+                  <th className="px-3 py-3 text-right">Valor</th>
+                  <th className="px-3 py-3">Destino</th>
+                  <th className="px-3 py-3">Status</th>
+                  {isRascunho && botaoRemover && <th className="px-3 py-3" />}
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {itens.map((item) => {
+                  const st = STATUS_ITEM[item.status] ?? STATUS_ITEM.fila;
+                  return (
+                    <tr key={item.id} className="border-b border-line last:border-0">
+                      <td className="px-4 py-3.5 pl-5">
+                        <div className="font-semibold text-ink">
+                          {item.contato || `Cliente ${item.codCliente}`}
+                        </div>
+                        <div className="text-[12px] text-muted">cód. {item.codCliente}</div>
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span className="inline-flex rounded-md bg-brand-soft px-2 py-0.5 text-[12px] font-semibold text-brand-strong">
+                          {item.tipoDoc || "—"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3.5 text-muted tnum">{item.vencimento || "—"}</td>
+                      <td className="px-3 py-3.5 text-right font-display font-semibold text-ink tnum">
+                        {formatBRL(item.valor)}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        {item.numeroWhatsapp ? (
+                          <span className="text-ink/80 tnum">{item.numeroWhatsapp}</span>
+                        ) : (
+                          <span className="font-medium text-overdue">sem telefone</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ${st.cls}`} title={item.erroMsg ?? undefined}>
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ background: st.dot }} />
+                          {st.label}
+                        </span>
+                        {item.status === "erro" && item.erroMsg && (
+                          <p className="mt-1 max-w-[240px] text-[12px] text-overdue/80">{item.erroMsg}</p>
+                        )}
+                      </td>
+                      {isRascunho && botaoRemover && (
+                        <td className="px-3 py-3.5 text-right">{botaoRemover(item.id)}</td>
+                      )}
+                    </tr>
+                  );
+                })}
+                {itens.length === 0 && (
+                  <tr>
+                    <td colSpan={isRascunho && botaoRemover ? 7 : 6} className="px-4 py-14 text-center text-muted">
+                      Lote vazio. Volte à lista e selecione os títulos.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Ações */}
-        <div className="mt-6 flex items-center justify-between">
+        <div className="mt-6 flex items-center justify-between gap-4">
           {isRascunho ? (
             <>
               <div>{slotDescartar}</div>
               <div>{slotDisparar}</div>
             </>
           ) : isEnviando ? (
-            <div className="ml-auto flex items-center gap-2 text-sm text-brand-ink/60">
-              <span className="h-3 w-3 animate-pulse rounded-full bg-brand-success" />
-              Enviando ({enviados}/{itens.length})...
+            <div className="ml-auto flex items-center gap-2 text-sm text-muted">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-received" />
+              Enviando ({enviados}/{itens.length})…
             </div>
           ) : (
             <div className="ml-auto flex items-center gap-4">
-              <span className="text-sm text-brand-ink/70">
-                Concluído: {enviados} enviado(s)
-                {erros > 0 && `, ${erros} com erro`}.
+              <span className="text-sm text-muted">
+                Concluído: {enviados} enviado(s){erros > 0 && `, ${erros} com erro`}.
               </span>
               {slotReenviar}
             </div>
           )}
         </div>
       </main>
+    </div>
+  );
+}
+
+function Stat({ rotulo, valor, cor }: { rotulo: string; valor: string; cor?: string }) {
+  return (
+    <div>
+      <p className="text-[12px] text-muted">{rotulo}</p>
+      <p className={`font-display text-[20px] font-semibold tnum ${cor ?? "text-ink"}`}>{valor}</p>
     </div>
   );
 }

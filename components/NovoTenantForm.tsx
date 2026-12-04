@@ -3,9 +3,9 @@
 import { useActionState } from "react";
 import { criarTenant } from "@/app/actions/admin";
 
-const campoCls =
-  "w-full rounded-lg border border-brand-soft px-3 py-2 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20";
-const labelCls = "mb-1 block text-sm font-medium text-brand-ink";
+const field =
+  "w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
+const label = "mb-1.5 block text-[13px] font-semibold text-ink";
 
 const DEFAULT_TEMPLATE = [
   "Olá, {contato}! Tudo bem? 😊",
@@ -18,136 +18,141 @@ const DEFAULT_TEMPLATE = [
   "Qualquer dúvida, estou à disposição!",
 ].join("\n");
 
+function Section({
+  title,
+  desc,
+  children,
+}: {
+  title: string;
+  desc: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="grid gap-5 border-t border-line pt-8 md:grid-cols-[240px_1fr] md:gap-10">
+      <div className="md:pt-1">
+        <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">{desc}</p>
+      </div>
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">{children}</div>
+    </section>
+  );
+}
+
 export function NovoTenantForm() {
   const [erro, action, pending] = useActionState(criarTenant, null);
 
   return (
-    <form action={action} className="space-y-6">
+    <form action={action} className="pb-28">
       {erro && (
-        <div className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+        <div className="mb-6 rounded-xl border border-overdue/20 bg-overdue/5 px-4 py-3 text-sm font-medium text-overdue">
           {erro}
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className={labelCls}>Nome do escritório</label>
-          <input name="nome" required className={campoCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Slug (identificador)</label>
-          <input
-            name="slug"
-            required
-            placeholder="ex: orien"
-            className={campoCls}
+      <div className="space-y-8">
+        {/* Identidade */}
+        <section className="grid gap-5 md:grid-cols-[240px_1fr] md:gap-10">
+          <div className="md:pt-1">
+            <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">Identidade</h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">Nome visível e o slug único do escritório.</p>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className={label} htmlFor="nome">Nome do escritório</label>
+                <input id="nome" name="nome" required className={field} />
+              </div>
+              <div>
+                <label className={label} htmlFor="slug">Slug (identificador)</label>
+                <input id="slug" name="slug" required placeholder="ex: orien" className={`${field} font-display`} />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <Section title="Omie" desc="Chaves da API para ler os títulos a receber.">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="omieAppKey">App Key</label>
+              <input id="omieAppKey" name="omieAppKey" required className={field} />
+            </div>
+            <div>
+              <label className={label} htmlFor="omieAppSecret">App Secret</label>
+              <input id="omieAppSecret" name="omieAppSecret" required className={field} />
+            </div>
+          </div>
+        </Section>
+
+        <Section title="WhatsApp" desc="Conexão com a Evolution API, por onde as cobranças saem.">
+          <div className="space-y-5">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className={label} htmlFor="evolutionBaseUrl">Base URL</label>
+                <input id="evolutionBaseUrl" name="evolutionBaseUrl" required defaultValue="https://api.garbai.com.br" className={`${field} tnum`} />
+              </div>
+              <div>
+                <label className={label} htmlFor="evolutionInstance">Instância</label>
+                <input id="evolutionInstance" name="evolutionInstance" required className={field} />
+              </div>
+            </div>
+            <div>
+              <label className={label} htmlFor="evolutionApiKey">API Key</label>
+              <input id="evolutionApiKey" name="evolutionApiKey" required className={field} />
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Marca e avisos" desc="Cor de destaque e o número que recebe avisos de falha.">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="whatsappAdmin">WhatsApp p/ avisos de erro</label>
+              <input id="whatsappAdmin" name="whatsappAdmin" placeholder="5544999999999" className={`${field} tnum`} />
+            </div>
+            <div>
+              <label className={label} htmlFor="corPrimaria">Cor primária (hex)</label>
+              <input id="corPrimaria" name="corPrimaria" defaultValue="#4B3BEB" className={`${field} font-display uppercase`} />
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Mensagem" desc="Texto enviado ao cliente. Variáveis: {contato}, {valor}, {vencimento}.">
+          <label className={label} htmlFor="mensagemTemplate">Mensagem enviada ao cliente</label>
+          <textarea
+            id="mensagemTemplate"
+            name="mensagemTemplate"
+            defaultValue={DEFAULT_TEMPLATE}
+            rows={9}
+            className={`${field} resize-y font-display text-[13px] leading-relaxed`}
           />
-        </div>
+        </Section>
+
+        <Section title="Admin inicial" desc="O primeiro usuário administrador deste escritório.">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="adminEmail">E-mail</label>
+              <input id="adminEmail" name="adminEmail" type="email" required className={field} />
+            </div>
+            <div>
+              <label className={label} htmlFor="adminSenha">Senha</label>
+              <input id="adminSenha" name="adminSenha" type="password" required className={field} />
+            </div>
+          </div>
+        </Section>
       </div>
 
-      <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-        <legend className="px-1 text-sm font-semibold text-brand-ink">
-          Omie
-        </legend>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className={labelCls}>App Key</label>
-            <input name="omieAppKey" required className={campoCls} />
-          </div>
-          <div>
-            <label className={labelCls}>App Secret</label>
-            <input name="omieAppSecret" required className={campoCls} />
-          </div>
-        </div>
-      </fieldset>
-
-      <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-        <legend className="px-1 text-sm font-semibold text-brand-ink">
-          Evolution (WhatsApp)
-        </legend>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className={labelCls}>Base URL</label>
-            <input
-              name="evolutionBaseUrl"
-              required
-              defaultValue="https://api.garbai.com.br"
-              className={campoCls}
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Instância</label>
-            <input name="evolutionInstance" required className={campoCls} />
-          </div>
-        </div>
-        <div>
-          <label className={labelCls}>API Key</label>
-          <input name="evolutionApiKey" required className={campoCls} />
-        </div>
-      </fieldset>
-
-      <div className="grid grid-cols-2 gap-4">
-        <div>
-          <label className={labelCls}>WhatsApp p/ avisos de erro</label>
-          <input
-            name="whatsappAdmin"
-            placeholder="5544999999999"
-            className={campoCls}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Cor primária (hex)</label>
-          <input name="corPrimaria" defaultValue="#16A34A" className={campoCls} />
+      {/* Barra de ação */}
+      <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-5 sm:px-8">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 rounded-[14px] border border-line bg-ink px-5 py-3.5 text-white shadow-bar">
+          <span className="text-[13.5px] text-white/70">As credenciais são criptografadas ao salvar.</span>
+          <button
+            type="submit"
+            disabled={pending}
+            className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {pending ? "Criando…" : "Criar escritório"}
+          </button>
         </div>
       </div>
-
-      <div>
-        <label className={labelCls}>Mensagem enviada ao cliente</label>
-        <textarea
-          name="mensagemTemplate"
-          defaultValue={DEFAULT_TEMPLATE}
-          rows={9}
-          className={`${campoCls} font-mono text-xs`}
-        />
-        <p className="mt-1 text-xs text-brand-ink/50">
-          Variáveis: <code>{"{contato}"}</code>, <code>{"{valor}"}</code>,{" "}
-          <code>{"{vencimento}"}</code>.
-        </p>
-      </div>
-
-      <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-        <legend className="px-1 text-sm font-semibold text-brand-ink">
-          Usuário admin inicial
-        </legend>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className={labelCls}>E-mail</label>
-            <input
-              name="adminEmail"
-              type="email"
-              required
-              className={campoCls}
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Senha</label>
-            <input
-              name="adminSenha"
-              type="password"
-              required
-              className={campoCls}
-            />
-          </div>
-        </div>
-      </fieldset>
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:opacity-50"
-      >
-        {pending ? "Criando..." : "Criar escritório"}
-      </button>
     </form>
   );
 }

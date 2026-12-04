@@ -54,14 +54,14 @@ export default async function LotePage({
       autoRefresh
       botaoRemover={(itemId) => (
         <form action={removerItem.bind(null, itemId)}>
-          <button className="text-xs font-medium text-red-600 hover:underline">
+          <button className="text-[13px] font-medium text-overdue transition hover:text-overdue/80 hover:underline">
             Remover
           </button>
         </form>
       )}
       slotDescartar={
         <form action={descartar}>
-          <button className="text-sm font-medium text-red-600 hover:underline">
+          <button className="text-sm font-medium text-overdue transition hover:text-overdue/80 hover:underline">
             Descartar lote
           </button>
         </form>

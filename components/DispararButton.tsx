@@ -29,9 +29,10 @@ export function DispararButton({
           }
         });
       }}
-      className="rounded-lg bg-brand-success px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-40"
     >
-      {isPending ? "Disparando..." : "Disparar lote →"}
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h14m0 0-5-5m5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      {isPending ? "Disparando…" : "Disparar lote"}
     </button>
   );
 }
