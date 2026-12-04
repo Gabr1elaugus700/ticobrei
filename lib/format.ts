@@ -21,3 +21,40 @@ export function parseDataOmie(data: string): Date | null {
   const d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+/** Dias até o vencimento a partir de hoje (negativo = vencido), ou null. */
+export function diasAteVencer(venc: string): number | null {
+  const d = parseDataOmie(venc);
+  if (!d) return null;
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  d.setHours(0, 0, 0, 0);
+  return Math.round((d.getTime() - hoje.getTime()) / 86_400_000);
+}
+
+export type SituacaoTone = "prazo" | "soon" | "overdue";
+
+export type Situacao = {
+  tone: SituacaoTone;
+  quando: string; // texto relativo ("Vence em 3 dias")
+  label: string; // rótulo da pill ("No prazo")
+};
+
+/** Situação de cobrança a partir dos dias até o vencimento. */
+export function situacaoVenc(dias: number | null): Situacao {
+  if (dias == null) return { tone: "prazo", quando: "—", label: "Sem data" };
+  if (dias < 0)
+    return {
+      tone: "overdue",
+      quando: dias === -1 ? "Venceu há 1 dia" : `Venceu há ${-dias} dias`,
+      label: "Vencido",
+    };
+  if (dias === 0) return { tone: "soon", quando: "Vence hoje", label: "Vence em breve" };
+  if (dias <= 3)
+    return {
+      tone: "soon",
+      quando: dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`,
+      label: "Vence em breve",
+    };
+  return { tone: "prazo", quando: `Vence em ${dias} dias`, label: "No prazo" };
+}

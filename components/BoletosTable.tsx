@@ -3,7 +3,13 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { GrupoTipo, TituloRow } from "@/lib/boletos";
-import { formatBRL, parseDataOmie } from "@/lib/format";
+import {
+  formatBRL,
+  parseDataOmie,
+  diasAteVencer,
+  situacaoVenc,
+  type SituacaoTone,
+} from "@/lib/format";
 import { criarLote } from "@/app/actions/lotes";
 
 type FiltroTipo = "todos" | "boleto" | "pix";
@@ -17,17 +23,20 @@ function inputToDate(v: string): Date | null {
 
 const BADGE: Record<GrupoTipo, string> = {
   boleto: "bg-brand-soft text-brand-strong",
-  pix: "bg-tico-pele/40 text-brand-ink",
-  outro: "bg-gray-100 text-gray-600",
+  pix: "bg-received/10 text-received",
+  outro: "bg-canvas text-muted",
 };
 
-export function BoletosTable({
-  rows,
-  erro,
-}: {
-  rows: TituloRow[];
-  erro: string | null;
-}) {
+const PILL: Record<SituacaoTone, { wrap: string; dot: string; txt: string }> = {
+  prazo: { wrap: "bg-canvas text-ink", dot: "#B9B2FF", txt: "text-ink" },
+  soon: { wrap: "bg-soon/10 text-soon", dot: "#E8913A", txt: "text-soon" },
+  overdue: { wrap: "bg-overdue/10 text-overdue", dot: "#E0475B", txt: "text-overdue" },
+};
+
+const campo =
+  "rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
+
+export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string | null }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isCreating, startCreating] = useTransition();
@@ -59,16 +68,16 @@ export function BoletosTable({
   }, [rows, q, tipo, de, ate]);
 
   const selecionadas = filtradas.filter((r) => sel.has(r.codLancamento));
-  const totalFiltrado = filtradas.reduce((s, r) => s + r.valor, 0);
   const totalSel = selecionadas.reduce((s, r) => s + r.valor, 0);
   const todasSelecionadas =
     filtradas.length > 0 && selecionadas.length === filtradas.length;
+  const algumasSelecionadas =
+    selecionadas.length > 0 && selecionadas.length < filtradas.length;
 
   function toggle(cod: string) {
     setSel((prev) => {
       const next = new Set(prev);
-      if (next.has(cod)) next.delete(cod);
-      else next.add(cod);
+      next.has(cod) ? next.delete(cod) : next.add(cod);
       return next;
     });
   }
@@ -76,11 +85,8 @@ export function BoletosTable({
   function toggleTodas() {
     setSel((prev) => {
       const next = new Set(prev);
-      if (todasSelecionadas) {
-        filtradas.forEach((r) => next.delete(r.codLancamento));
-      } else {
-        filtradas.forEach((r) => next.add(r.codLancamento));
-      }
+      if (todasSelecionadas) filtradas.forEach((r) => next.delete(r.codLancamento));
+      else filtradas.forEach((r) => next.add(r.codLancamento));
       return next;
     });
   }
@@ -94,14 +100,17 @@ export function BoletosTable({
 
   if (erro) {
     return (
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
-        <p className="font-medium text-red-800">
+      <div className="rounded-2xl border border-overdue/20 bg-overdue/5 p-6">
+        <p className="font-semibold text-overdue">
           Não consegui carregar os títulos da Omie.
         </p>
-        <p className="mt-1 text-sm text-red-700">{erro}</p>
-        <p className="mt-3 text-sm text-red-700/80">
-          Verifique as credenciais da Omie do escritório (podem ainda estar como
-          placeholder no seed) e tente recarregar.
+        <p className="mt-1 text-sm text-overdue/90">{erro}</p>
+        <p className="mt-3 text-sm text-muted">
+          Confira as credenciais da Omie em{" "}
+          <a href="/config" className="font-semibold text-brand hover:text-brand-strong">
+            Configuração
+          </a>{" "}
+          e tente novamente.
         </p>
       </div>
     );
@@ -111,10 +120,8 @@ export function BoletosTable({
     <button
       type="button"
       onClick={() => setTipo(valor)}
-      className={`rounded-full px-3 py-1 text-sm font-medium transition ${
-        tipo === valor
-          ? "bg-brand-primary text-white"
-          : "bg-white text-brand-ink ring-1 ring-brand-soft hover:bg-brand-soft/40"
+      className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
+        tipo === valor ? "bg-ink text-white" : "text-muted hover:text-ink"
       }`}
     >
       {label}
@@ -123,190 +130,190 @@ export function BoletosTable({
 
   return (
     <div className="space-y-4">
-      {/* Barra de filtros */}
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-        <div className="min-w-[220px] flex-1">
-          <label className="mb-1 block text-xs font-medium text-brand-ink/70">
-            Cliente (nome ou código)
-          </label>
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
+            <path d="m20 20-3-3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          </svg>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar cliente..."
-            className="w-full rounded-lg border border-brand-soft px-3 py-2 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20"
+            placeholder="Buscar cliente"
+            className={`${campo} w-[210px] pl-9`}
           />
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-brand-ink/70">
-            Vence de
-          </label>
-          <input
-            type="date"
-            value={de}
-            onChange={(e) => setDe(e.target.value)}
-            className="rounded-lg border border-brand-soft px-3 py-2 text-sm outline-none focus:border-brand-primary"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-brand-ink/70">
-            até
-          </label>
-          <input
-            type="date"
-            value={ate}
-            onChange={(e) => setAte(e.target.value)}
-            className="rounded-lg border border-brand-soft px-3 py-2 text-sm outline-none focus:border-brand-primary"
-          />
-        </div>
-        <div className="flex items-center gap-2 pb-0.5">
+
+        <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-sm">
           {chip("todos", "Todos")}
           {chip("boleto", "Boleto")}
           {chip("pix", "PIX")}
         </div>
-        <button
-          type="button"
-          onClick={limpar}
-          className="pb-0.5 text-sm text-brand-ink/60 underline-offset-2 hover:underline"
-        >
-          Limpar
-        </button>
+
+        <div className="flex items-center gap-1.5">
+          <input type="date" value={de} onChange={(e) => setDe(e.target.value)} aria-label="Vence de" className={`${campo} tnum`} />
+          <span className="text-sm text-muted">até</span>
+          <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} aria-label="Vence até" className={`${campo} tnum`} />
+        </div>
+
+        {(q || tipo !== "todos" || de || ate) && (
+          <button type="button" onClick={limpar} className="text-[13px] font-medium text-muted underline-offset-2 hover:text-ink hover:underline">
+            Limpar
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => startTransition(() => router.refresh())}
           disabled={isPending}
-          className="ml-auto rounded-lg border border-brand-soft px-3 py-2 text-sm font-medium text-brand-ink transition hover:bg-brand-soft/40 disabled:opacity-50"
+          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-[13px] font-semibold text-ink shadow-sm transition hover:bg-canvas disabled:opacity-50"
         >
-          {isPending ? "Atualizando..." : "↻ Atualizar"}
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" className={isPending ? "animate-spin" : ""}>
+            <path d="M20 11a8 8 0 1 0-2.3 5.6M20 5v6h-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {isPending ? "Atualizando…" : "Sincronizar"}
         </button>
-      </div>
-
-      {/* Resumo */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-1 text-sm text-brand-ink/70">
-        <span>
-          <strong className="text-brand-ink">{filtradas.length}</strong> título(s)
-          · {formatBRL(totalFiltrado)}
-        </span>
-        <span>
-          Selecionados:{" "}
-          <strong className="text-brand-strong">{selecionadas.length}</strong> ·{" "}
-          {formatBRL(totalSel)}
-        </span>
       </div>
 
       {/* Tabela */}
-      <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-brand-soft">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-brand-soft bg-brand-soft/30 text-left text-xs uppercase tracking-wide text-brand-ink/60">
-              <th className="w-10 px-4 py-3">
-                <input
-                  type="checkbox"
-                  checked={todasSelecionadas}
-                  onChange={toggleTodas}
-                  aria-label="Selecionar todos"
-                  className="h-4 w-4 accent-brand-primary"
-                />
-              </th>
-              <th className="px-4 py-3">Cliente</th>
-              <th className="px-4 py-3">Tipo</th>
-              <th className="px-4 py-3">Vencimento</th>
-              <th className="px-4 py-3 text-right">Valor</th>
-              <th className="px-4 py-3">Documento</th>
-              <th className="px-4 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtradas.map((r) => {
-              const marcada = sel.has(r.codLancamento);
-              return (
-                <tr
-                  key={r.codLancamento}
-                  onClick={() => toggle(r.codLancamento)}
-                  className={`cursor-pointer border-b border-brand-soft/60 transition last:border-0 hover:bg-brand-soft/20 ${
-                    marcada ? "bg-brand-soft/30" : ""
-                  }`}
-                >
-                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={marcada}
-                      onChange={() => toggle(r.codLancamento)}
-                      className="h-4 w-4 accent-brand-primary"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-brand-ink">
-                      {r.clienteNome || `Cliente ${r.codCliente}`}
-                    </div>
-                    <div className="text-xs text-brand-ink/50">
-                      cód. {r.codCliente}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[r.grupo]}`}
-                    >
-                      {r.tipoDoc || "—"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-brand-ink/80">{r.vencimento || "—"}</td>
-                  <td className="px-4 py-3 text-right font-medium text-brand-ink">
-                    {formatBRL(r.valor)}
-                  </td>
-                  <td className="px-4 py-3 text-brand-ink/70">
-                    {r.numeroDocumento ?? "—"}
-                  </td>
-                  <td className="px-4 py-3 text-brand-ink/70">{r.status || "—"}</td>
-                </tr>
-              );
-            })}
-            {filtradas.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-12 text-center text-brand-ink/50">
-                  {rows.length === 0
-                    ? "Nenhum título a vencer encontrado."
-                    : "Nenhum título bate com os filtros."}
-                </td>
+      <div className="overflow-hidden rounded-[16px] border border-line bg-surface shadow-card">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-[14px]">
+            <thead>
+              <tr className="border-b border-line text-left text-[12px] font-semibold text-muted">
+                <th className="w-12 py-3 pl-5 pr-2">
+                  <input
+                    type="checkbox"
+                    checked={todasSelecionadas}
+                    ref={(el) => {
+                      if (el) el.indeterminate = algumasSelecionadas;
+                    }}
+                    onChange={toggleTodas}
+                    aria-label="Selecionar todos"
+                    className="h-[15px] w-[15px] rounded accent-brand"
+                  />
+                </th>
+                <th className="px-3 py-3">Cliente</th>
+                <th className="px-3 py-3">Tipo</th>
+                <th className="px-3 py-3">Vencimento</th>
+                <th className="px-3 py-3 text-right">Valor</th>
+                <th className="px-3 py-3">Situação</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filtradas.map((r) => {
+                const marcada = sel.has(r.codLancamento);
+                const dias = diasAteVencer(r.vencimento);
+                const s = situacaoVenc(dias);
+                const pill = PILL[s.tone];
+                return (
+                  <tr
+                    key={r.codLancamento}
+                    onClick={() => toggle(r.codLancamento)}
+                    className={`cursor-pointer border-b border-line transition last:border-0 hover:bg-canvas ${
+                      marcada ? "bg-brand-soft/50" : ""
+                    }`}
+                  >
+                    <td className="py-3.5 pl-5 pr-2" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={marcada}
+                        onChange={() => toggle(r.codLancamento)}
+                        aria-label={`Selecionar ${r.clienteNome || r.codCliente}`}
+                        className="h-[15px] w-[15px] rounded accent-brand"
+                      />
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <div className="font-semibold text-ink">
+                        {r.clienteNome || `Cliente ${r.codCliente}`}
+                      </div>
+                      <div className="text-[12px] text-muted">
+                        cód. {r.codCliente}
+                        {r.numeroDocumento ? ` · ${r.numeroDocumento}` : ""}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <span className={`inline-flex rounded-md px-2 py-0.5 text-[12px] font-semibold ${BADGE[r.grupo]}`}>
+                        {r.tipoDoc || "—"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <div className={`font-medium ${pill.txt}`}>{s.quando}</div>
+                      <div className="text-[12px] text-muted tnum">{r.vencimento || "—"}</div>
+                    </td>
+                    <td className="px-3 py-3.5 text-right font-display font-semibold text-ink tnum">
+                      {formatBRL(r.valor)}
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ${pill.wrap}`}>
+                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: pill.dot }} />
+                        {s.label}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {filtradas.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-14 text-center text-muted">
+                    {rows.length === 0
+                      ? "Nenhum título a vencer encontrado."
+                      : "Nenhum título bate com os filtros."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Ação (envio real: Fase 2/3) */}
-      <div className="sticky bottom-4 flex items-center justify-between rounded-2xl bg-brand-ink px-5 py-3 text-white shadow-lg">
-        <span className="text-sm">
-          {selecionadas.length > 0
-            ? `${selecionadas.length} selecionado(s) · ${formatBRL(totalSel)}`
-            : "Selecione os títulos que deseja preparar para envio."}
-        </span>
-        <button
-          type="button"
-          disabled={selecionadas.length === 0 || isCreating}
-          onClick={() =>
-            startCreating(async () => {
-              try {
-                await criarLote(
-                  selecionadas.map((r) => ({
-                    codLancamento: r.codLancamento,
-                    codCliente: r.codCliente,
-                    tipoDoc: r.tipoDoc,
-                    valor: r.valor,
-                    vencimento: r.vencimento,
-                  }))
-                );
-              } catch (e) {
-                alert(
-                  "Não consegui criar o lote: " +
-                    (e instanceof Error ? e.message : "erro desconhecido")
-                );
-              }
-            })
-          }
-          className="rounded-lg bg-brand-success px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {isCreating ? "Preparando..." : "Preparar envio →"}
-        </button>
+      {/* Barra de ação */}
+      <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-5 sm:px-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-[14px] border border-line bg-ink px-5 py-3.5 text-white shadow-bar">
+          <span className="text-[13.5px] text-white/80">
+            {selecionadas.length > 0 ? (
+              <>
+                <strong className="font-semibold text-white">{selecionadas.length}</strong>{" "}
+                selecionado{selecionadas.length > 1 ? "s" : ""} ·{" "}
+                <span className="tnum">{formatBRL(totalSel)}</span>
+              </>
+            ) : (
+              "Selecione os títulos que deseja cobrar."
+            )}
+          </span>
+          <button
+            type="button"
+            disabled={selecionadas.length === 0 || isCreating}
+            onClick={() =>
+              startCreating(async () => {
+                try {
+                  await criarLote(
+                    selecionadas.map((r) => ({
+                      codLancamento: r.codLancamento,
+                      codCliente: r.codCliente,
+                      tipoDoc: r.tipoDoc,
+                      valor: r.valor,
+                      vencimento: r.vencimento,
+                    }))
+                  );
+                } catch (e) {
+                  alert(
+                    "Não consegui criar o lote: " +
+                      (e instanceof Error ? e.message : "erro desconhecido")
+                  );
+                }
+              })
+            }
+            className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition enabled:hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/45"
+          >
+            {isCreating
+              ? "Preparando…"
+              : selecionadas.length > 0
+                ? `Preparar envio · ${selecionadas.length}`
+                : "Preparar envio"}
+          </button>
+        </div>
       </div>
     </div>
   );

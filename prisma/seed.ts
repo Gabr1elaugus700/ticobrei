@@ -46,7 +46,7 @@ async function main() {
   const senha = process.env.SEED_ORIEN_ADMIN_SENHA ?? "mudar123";
   const senhaHash = await bcrypt.hash(senha, 10);
 
-  await prisma.user.upsert({
+  const orienAdmin = await prisma.user.upsert({
     where: { email },
     update: {},
     create: {
@@ -57,6 +57,31 @@ async function main() {
       role: "admin_escritorio",
     },
   });
+
+  // Lote de demonstração (opcional via SEED_DEMO=1) para visualizar dados
+  // reais no Histórico e na tela de acompanhamento, sem precisar da Omie.
+  if (process.env.SEED_DEMO === "1") {
+    const jaTem = await prisma.sendBatch.count({
+      where: { tenantId: tenant.id },
+    });
+    if (jaTem === 0) {
+      await prisma.sendBatch.create({
+        data: {
+          tenantId: tenant.id,
+          criadoPorId: orienAdmin.id,
+          status: "concluido",
+          itens: {
+            create: [
+              { codLancamento: "9001", codCliente: "501", contato: "Padaria Pão Quente Ltda", tipoDoc: "BOL", valor: 450, vencimento: "05/12/2026", numeroWhatsapp: "5544991230001", status: "enviado", enviadoEm: new Date() },
+              { codLancamento: "9002", codCliente: "503", contato: "Oficina do Carlão", tipoDoc: "BOL", valor: 1200, vencimento: "10/12/2026", numeroWhatsapp: "5544991230003", status: "enviado", enviadoEm: new Date() },
+              { codLancamento: "9003", codCliente: "505", contato: "Farmácia Vida & Saúde", tipoDoc: "PIX", valor: 540.9, vencimento: "15/12/2026", numeroWhatsapp: "5544991230005", status: "erro", erroMsg: "Documento ainda não disponível na Omie (boleto/PIX não gerado)." },
+            ],
+          },
+        },
+      });
+      console.log("✔ Lote de demonstração criado para Orien");
+    }
+  }
 
   // Super-admin (dono da plataforma), opcional via env.
   const saEmail = process.env.SEED_SUPERADMIN_EMAIL;

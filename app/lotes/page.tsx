@@ -1,18 +1,12 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getTenantAtual } from "@/lib/tenant";
 import { formatBRL } from "@/lib/format";
 import { AppHeader } from "@/components/AppHeader";
+import { EnviadosRecentes, type LoteResumo } from "@/components/EnviadosRecentes";
 
 export const dynamic = "force-dynamic";
-
-const STATUS_LOTE: Record<string, string> = {
-  rascunho: "bg-gray-100 text-gray-600",
-  enviando: "bg-tico-pele/50 text-brand-ink",
-  concluido: "bg-brand-soft text-brand-strong",
-};
 
 export default async function HistoricoPage() {
   const session = await auth();
@@ -22,12 +16,25 @@ export default async function HistoricoPage() {
   const tenant = await getTenantAtual();
   if (!tenant) redirect("/login");
 
-  const lotes = await prisma.sendBatch.findMany({
+  const lotesRaw = await prisma.sendBatch.findMany({
     where: { tenantId: tenant.id },
     orderBy: { criadoEm: "desc" },
     take: 50,
     include: { itens: { select: { valor: true, status: true } } },
   });
+
+  const lotes: LoteResumo[] = lotesRaw.map((l) => ({
+    id: l.id,
+    criadoEm: l.criadoEm,
+    status: l.status,
+    itens: l.itens.length,
+    enviados: l.itens.filter((i) => i.status === "enviado").length,
+    erros: l.itens.filter((i) => i.status === "erro").length,
+    total: l.itens.reduce((s, i) => s + Number(i.valor), 0),
+  }));
+
+  const totalGeral = lotes.reduce((s, l) => s + l.total, 0);
+  const totalCobrancas = lotes.reduce((s, l) => s + l.itens, 0);
 
   return (
     <div className="min-h-screen">
@@ -38,85 +45,41 @@ export default async function HistoricoPage() {
         active="historico"
       />
 
-      <main className="mx-auto max-w-5xl p-6">
-        <h1 className="mb-1 text-2xl font-semibold text-brand-ink">
-          Histórico de envios
-        </h1>
-        <p className="mb-6 text-brand-ink/60">
-          Lotes criados pelo escritório, mais recentes primeiro.
-        </p>
-
-        <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-brand-soft">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-brand-soft bg-brand-soft/30 text-left text-xs uppercase tracking-wide text-brand-ink/60">
-                <th className="px-4 py-3">Data</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Itens</th>
-                <th className="px-4 py-3">Enviados</th>
-                <th className="px-4 py-3 text-right">Total</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lotes.map((l) => {
-                const total = l.itens.reduce((s, i) => s + Number(i.valor), 0);
-                const enviados = l.itens.filter(
-                  (i) => i.status === "enviado"
-                ).length;
-                return (
-                  <tr
-                    key={l.id}
-                    className="border-b border-brand-soft/60 last:border-0"
-                  >
-                    <td className="px-4 py-3 text-brand-ink/80">
-                      {l.criadoEm.toLocaleString("pt-BR", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                          STATUS_LOTE[l.status] ?? "bg-gray-100 text-gray-600"
-                        }`}
-                      >
-                        {l.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-brand-ink/80">
-                      {l.itens.length}
-                    </td>
-                    <td className="px-4 py-3 text-brand-strong">
-                      {enviados}/{l.itens.length}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium text-brand-ink">
-                      {formatBRL(total)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/lotes/${l.id}`}
-                        className="text-xs font-medium text-brand-strong hover:underline"
-                      >
-                        ver →
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })}
-              {lotes.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-12 text-center text-brand-ink/50"
-                  >
-                    Nenhum lote ainda. Crie o primeiro na aba Boletos.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">
+              Histórico de envios
+            </h1>
+            <p className="mt-1 text-[14px] text-muted">
+              Lotes criados pelo escritório, dos mais recentes aos mais antigos.
+            </p>
+          </div>
+          {lotes.length > 0 && (
+            <div className="flex gap-8">
+              <div>
+                <p className="text-[12px] text-muted">Lotes</p>
+                <p className="font-display text-[20px] font-semibold text-ink tnum">
+                  {lotes.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-muted">Cobranças</p>
+                <p className="font-display text-[20px] font-semibold text-ink tnum">
+                  {totalCobrancas}
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-muted">Valor total</p>
+                <p className="font-display text-[20px] font-semibold text-ink tnum">
+                  {formatBRL(totalGeral)}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
+
+        <EnviadosRecentes lotes={lotes} />
       </main>
     </div>
   );

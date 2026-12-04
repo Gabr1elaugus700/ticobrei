@@ -1,0 +1,282 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useFormStatus } from "react-dom";
+import { salvarConfig } from "@/app/actions/tenant";
+
+type TenantData = {
+  nome: string;
+  evolutionBaseUrl: string;
+  evolutionInstance: string;
+  whatsappAdmin: string;
+  corPrimaria: string;
+  mensagemTemplate: string;
+};
+
+const field =
+  "w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
+const label = "mb-1.5 block text-[13px] font-semibold text-ink";
+const hint = "mt-1.5 text-[12px] text-muted";
+
+function SaveButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {pending ? "Salvando…" : "Salvar configurações"}
+    </button>
+  );
+}
+
+/** Uma linha de seção: título + descrição à esquerda, campos à direita. */
+function Section({
+  title,
+  desc,
+  children,
+}: {
+  title: string;
+  desc: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="grid gap-5 border-t border-line pt-8 md:grid-cols-[260px_1fr] md:gap-10">
+      <div className="md:pt-1">
+        <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">
+          {title}
+        </h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">{desc}</p>
+      </div>
+      <div className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export function ConfigForm({
+  tenant,
+  saved,
+}: {
+  tenant: TenantData;
+  saved: boolean;
+}) {
+  const [cor, setCor] = useState(tenant.corPrimaria || "#4B3BEB");
+  const [dirty, setDirty] = useState(false);
+  const msgRef = useRef<HTMLTextAreaElement>(null);
+
+  function inserirVar(v: string) {
+    const ta = msgRef.current;
+    if (!ta) return;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    ta.value = ta.value.slice(0, start) + v + ta.value.slice(end);
+    const pos = start + v.length;
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+    setDirty(true);
+  }
+
+  return (
+    <form action={salvarConfig} onChange={() => setDirty(true)} className="pb-28">
+      {saved && (
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-received/20 bg-received/10 px-4 py-3 text-sm font-medium text-received">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m5 13 4 4L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Configurações salvas.
+        </div>
+      )}
+
+      <div className="space-y-8">
+        {/* Identidade */}
+        <section className="grid gap-5 md:grid-cols-[260px_1fr] md:gap-10">
+          <div className="md:pt-1">
+            <h2 className="font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">
+              Identidade
+            </h2>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">
+              Como o escritório aparece no portal.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6">
+            <label className={label} htmlFor="nome">
+              Nome do escritório
+            </label>
+            <input id="nome" name="nome" defaultValue={tenant.nome} className={field} />
+          </div>
+        </section>
+
+        {/* Omie */}
+        <Section
+          title="Omie"
+          desc="Chaves da API usadas para ler os títulos a receber. Deixe em branco para manter as atuais."
+        >
+          <div className="space-y-5">
+            <div>
+              <label className={label} htmlFor="omieAppKey">App Key</label>
+              <input
+                id="omieAppKey"
+                name="omieAppKey"
+                type="password"
+                autoComplete="off"
+                placeholder="•••••••• — mantém a atual"
+                className={field}
+              />
+            </div>
+            <div>
+              <label className={label} htmlFor="omieAppSecret">App Secret</label>
+              <input
+                id="omieAppSecret"
+                name="omieAppSecret"
+                type="password"
+                autoComplete="off"
+                placeholder="•••••••• — mantém a atual"
+                className={field}
+              />
+            </div>
+          </div>
+        </Section>
+
+        {/* Evolution */}
+        <Section
+          title="WhatsApp"
+          desc="Conexão com a Evolution API, por onde as cobranças são enviadas."
+        >
+          <div className="space-y-5">
+            <div>
+              <label className={label} htmlFor="evolutionBaseUrl">Base URL</label>
+              <input
+                id="evolutionBaseUrl"
+                name="evolutionBaseUrl"
+                defaultValue={tenant.evolutionBaseUrl}
+                placeholder="https://api.exemplo.com.br"
+                className={`${field} tnum`}
+              />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className={label} htmlFor="evolutionInstance">Instância</label>
+                <input
+                  id="evolutionInstance"
+                  name="evolutionInstance"
+                  defaultValue={tenant.evolutionInstance}
+                  className={field}
+                />
+              </div>
+              <div>
+                <label className={label} htmlFor="evolutionApiKey">API Key</label>
+                <input
+                  id="evolutionApiKey"
+                  name="evolutionApiKey"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="•••••••• — mantém a atual"
+                  className={field}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={label} htmlFor="whatsappAdmin">
+                WhatsApp para avisos de erro
+              </label>
+              <input
+                id="whatsappAdmin"
+                name="whatsappAdmin"
+                defaultValue={tenant.whatsappAdmin}
+                placeholder="5544999999999"
+                className={`${field} tnum`}
+              />
+              <p className={hint}>
+                Recebe um aviso quando alguma cobrança falha. Formato: país + DDD +
+                número, só dígitos.
+              </p>
+            </div>
+          </div>
+        </Section>
+
+        {/* Marca */}
+        <Section
+          title="Marca"
+          desc="A cor de destaque aplicada aos botões e links do portal."
+        >
+          <label className={label} htmlFor="corHex">Cor primária</label>
+          <div className="flex items-center gap-3">
+            <label
+              className="relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-line shadow-sm"
+              style={{ background: cor }}
+              aria-label="Escolher cor"
+            >
+              <input
+                type="color"
+                value={/^#[0-9a-fA-F]{6}$/.test(cor) ? cor : "#4B3BEB"}
+                onChange={(e) => setCor(e.target.value)}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </label>
+            <input
+              id="corHex"
+              name="corPrimaria"
+              value={cor}
+              onChange={(e) => setCor(e.target.value)}
+              className={`${field} max-w-[160px] font-display tnum uppercase`}
+              spellCheck={false}
+            />
+          </div>
+        </Section>
+
+        {/* Mensagem */}
+        <Section
+          title="Mensagem"
+          desc="O texto enviado ao cliente junto do boleto ou PIX. Toque numa variável para inseri-la."
+        >
+          <label className={label} htmlFor="mensagemTemplate">
+            Mensagem enviada ao cliente
+          </label>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {["{contato}", "{valor}", "{vencimento}"].map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => inserirVar(v)}
+                className="rounded-md bg-brand-soft px-2 py-1 font-display text-[12px] font-medium text-brand-strong transition hover:bg-brand/15"
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+          <textarea
+            id="mensagemTemplate"
+            name="mensagemTemplate"
+            ref={msgRef}
+            defaultValue={tenant.mensagemTemplate}
+            rows={9}
+            className={`${field} resize-y font-display text-[13px] leading-relaxed`}
+          />
+          <p className={hint}>
+            As variáveis são trocadas pelos dados reais de cada cliente no envio.
+          </p>
+        </Section>
+      </div>
+
+      {/* Barra de salvar */}
+      <div className="fixed inset-x-0 bottom-0 z-40 px-5 pb-5 sm:px-8">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-[14px] border border-line bg-ink px-5 py-3.5 text-white shadow-bar">
+          <span className="text-[13.5px] text-white/70">
+            {dirty ? (
+              <>
+                <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-soon align-middle" />
+                Alterações não salvas
+              </>
+            ) : (
+              "Tudo salvo neste escritório."
+            )}
+          </span>
+          <SaveButton />
+        </div>
+      </div>
+    </form>
+  );
+}

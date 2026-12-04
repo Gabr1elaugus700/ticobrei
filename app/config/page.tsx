@@ -2,13 +2,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getTenantAtual } from "@/lib/tenant";
 import { AppHeader } from "@/components/AppHeader";
-import { salvarConfig } from "@/app/actions/tenant";
+import { ConfigForm } from "@/components/ConfigForm";
 
 export const dynamic = "force-dynamic";
-
-const campoCls =
-  "w-full rounded-lg border border-brand-soft px-3 py-2 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20";
-const labelCls = "mb-1 block text-sm font-medium text-brand-ink";
 
 export default async function ConfigPage({
   searchParams,
@@ -35,134 +31,46 @@ export default async function ConfigPage({
         active="config"
       />
 
-      <main className="mx-auto max-w-2xl p-6">
-        <h1 className="mb-1 text-2xl font-semibold text-brand-ink">
-          Configurações do escritório
-        </h1>
-        <p className="mb-6 text-brand-ink/60">
-          Credenciais, mensagem e marca deste escritório.
-        </p>
+      <main className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
+        <div className="mb-8">
+          <h1 className="font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">
+            Configurações
+          </h1>
+          <p className="mt-1 text-[14px] text-muted">
+            Credenciais, marca e mensagem deste escritório.
+          </p>
+        </div>
 
         {!podeConfig ? (
-          <div className="rounded-xl bg-tico-pele/30 px-4 py-3 text-sm text-brand-ink">
-            Você não tem permissão para alterar as configurações. Fale com o
-            administrador do escritório.
+          <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface p-5 shadow-card">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-strong">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 8h.01M11 12h1v4h1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">
+                Sem permissão para editar
+              </p>
+              <p className="mt-0.5 text-sm text-muted">
+                Só o administrador do escritório pode alterar estas
+                configurações. Fale com quem administra a conta.
+              </p>
+            </div>
           </div>
         ) : (
-          <form action={salvarConfig} className="space-y-6">
-            {ok && (
-              <div className="rounded-lg bg-brand-soft px-4 py-2 text-sm text-brand-strong">
-                ✔ Configurações salvas.
-              </div>
-            )}
-
-            <div>
-              <label className={labelCls}>Nome do escritório</label>
-              <input name="nome" defaultValue={tenant.nome} className={campoCls} />
-            </div>
-
-            <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-              <legend className="px-1 text-sm font-semibold text-brand-ink">
-                Omie
-              </legend>
-              <p className="text-xs text-brand-ink/50">
-                Deixe em branco para manter a chave atual. Preencha só para
-                trocar.
-              </p>
-              <div>
-                <label className={labelCls}>App Key</label>
-                <input
-                  name="omieAppKey"
-                  type="password"
-                  autoComplete="off"
-                  placeholder="••••••••  (mantém a atual)"
-                  className={campoCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>App Secret</label>
-                <input
-                  name="omieAppSecret"
-                  type="password"
-                  autoComplete="off"
-                  placeholder="••••••••  (mantém a atual)"
-                  className={campoCls}
-                />
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-brand-soft">
-              <legend className="px-1 text-sm font-semibold text-brand-ink">
-                Evolution (WhatsApp)
-              </legend>
-              <div>
-                <label className={labelCls}>Base URL</label>
-                <input
-                  name="evolutionBaseUrl"
-                  defaultValue={tenant.evolutionBaseUrl}
-                  className={campoCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Instância</label>
-                <input
-                  name="evolutionInstance"
-                  defaultValue={tenant.evolutionInstance}
-                  className={campoCls}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>API Key</label>
-                <input
-                  name="evolutionApiKey"
-                  type="password"
-                  autoComplete="off"
-                  placeholder="••••••••  (mantém a atual)"
-                  className={campoCls}
-                />
-              </div>
-            </fieldset>
-
-            <div>
-              <label className={labelCls}>WhatsApp para avisos de erro</label>
-              <input
-                name="whatsappAdmin"
-                defaultValue={tenant.whatsappAdmin ?? ""}
-                placeholder="5544999999999"
-                className={campoCls}
-              />
-            </div>
-
-            <div>
-              <label className={labelCls}>Cor primária (hex)</label>
-              <input
-                name="corPrimaria"
-                defaultValue={tenant.corPrimaria}
-                className={campoCls}
-              />
-            </div>
-
-            <div>
-              <label className={labelCls}>Mensagem enviada ao cliente</label>
-              <textarea
-                name="mensagemTemplate"
-                defaultValue={tenant.mensagemTemplate}
-                rows={10}
-                className={`${campoCls} font-mono text-xs`}
-              />
-              <p className="mt-1 text-xs text-brand-ink/50">
-                Variáveis: <code>{"{contato}"}</code>, <code>{"{valor}"}</code>,{" "}
-                <code>{"{vencimento}"}</code>.
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              className="rounded-lg bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-strong"
-            >
-              Salvar configurações
-            </button>
-          </form>
+          <ConfigForm
+            saved={ok === "1"}
+            tenant={{
+              nome: tenant.nome,
+              evolutionBaseUrl: tenant.evolutionBaseUrl,
+              evolutionInstance: tenant.evolutionInstance,
+              whatsappAdmin: tenant.whatsappAdmin ?? "",
+              corPrimaria: tenant.corPrimaria,
+              mensagemTemplate: tenant.mensagemTemplate,
+            }}
+          />
         )}
       </main>
     </div>
