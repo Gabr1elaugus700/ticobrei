@@ -3,8 +3,13 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getTenantAtual, credenciaisOmie } from "@/lib/tenant";
-import { listarAVencer, mapaClientes } from "@/lib/omie";
+import { listarTitulos, mapaClientes } from "@/lib/omie";
 import { normalizar, type TituloRow } from "@/lib/boletos";
+import {
+  parseFiltros,
+  type FiltrosTitulos,
+  type SearchParamsInput,
+} from "@/lib/filtros";
 import { diasAteVencer } from "@/lib/format";
 import { BoletosTable } from "@/components/BoletosTable";
 import { AppHeader } from "@/components/AppHeader";
@@ -13,7 +18,11 @@ import { EnviadosRecentes, type LoteResumo } from "@/components/EnviadosRecentes
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsInput>;
+}) {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
@@ -24,6 +33,7 @@ export default async function Home() {
   };
 
   const tenant = await getTenantAtual();
+  const filtros: FiltrosTitulos = parseFiltros(await searchParams);
 
   let rows: TituloRow[] = [];
   let erro: string | null = null;
@@ -34,7 +44,7 @@ export default async function Home() {
     try {
       const creds = credenciaisOmie(tenant);
       const [titulos, nomes] = await Promise.all([
-        listarAVencer(creds),
+        listarTitulos(creds, filtros),
         mapaClientes(creds).catch(() => new Map<string, string>()),
       ]);
       rows = titulos.map((t) => normalizar(t, nomes));
@@ -43,7 +53,7 @@ export default async function Home() {
     }
   }
 
-  // ── Agregados de recebíveis (a partir dos títulos da Omie) ──────────────
+  // ── Agregados de recebíveis (a partir do recorte atual) ─────────────────
   const buckets = { prazo: 0, soon: 0, overdue: 0 };
   for (const r of rows) {
     const dias = diasAteVencer(r.vencimento);
@@ -105,6 +115,12 @@ export default async function Home() {
     }));
   }
 
+  const rotuloSituacao: Record<FiltrosTitulos["situacao"], string> = {
+    AVENCER: "Recebíveis a vencer",
+    ATRASADO: "Recebíveis atrasados",
+    EMABERTO: "Recebíveis em aberto",
+  };
+  const tituloLista = rotuloSituacao[filtros.situacao];
   const agora = new Date();
 
   return (
@@ -147,13 +163,13 @@ export default async function Home() {
         <section className="mt-10">
           <div className="mb-4">
             <h2 className="font-display text-[18px] font-semibold tracking-[-0.01em] text-ink">
-              Recebíveis a vencer
+              {tituloLista}
             </h2>
             <p className="mt-0.5 text-[13px] text-muted">
               Selecione os títulos e prepare o envio no WhatsApp.
             </p>
           </div>
-          <BoletosTable rows={rows} erro={erro} />
+          <BoletosTable rows={rows} erro={erro} filtros={filtros} />
         </section>
 
         <section className="mt-10">

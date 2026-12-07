@@ -2,6 +2,8 @@
  * Cliente da API Omie (chamado só no servidor — as credenciais nunca
  * chegam ao browser). Espelha as chamadas que o fluxo n8n usa.
  */
+import type { FiltrosTitulos } from "@/lib/filtros";
+import { dateInputParaOmie } from "@/lib/format";
 
 const OMIE_BASE = "https://app.omie.com.br/api/v1";
 
@@ -70,8 +72,39 @@ type ListarContasReceberResp = {
   conta_receber_cadastro?: OmieTitulo[];
 };
 
-/** Lista todos os títulos "A vencer", paginando até o fim. */
-export async function listarAVencer(creds: OmieCreds): Promise<OmieTitulo[]> {
+/**
+ * Monta o `param` (sem a página) do ListarContasReceber a partir dos filtros.
+ * Função pura — é o seam de teste do recorte.
+ *
+ * Situação -> filtrar_por_status (a grafia de SituacaoFiltro já é a da Omie).
+ * Faturamento -> filtrar_por_registro_de/ate. **Faturamento é a data de
+ * REGISTRO, não de emissão** (decisão da Orien): não trocar para
+ * filtrar_por_emissao_*. Um limite de data nulo é omitido (a Omie aplica o
+ * default dela para aquele lado).
+ */
+export function buildListarContasReceberParam(
+  filtros: FiltrosTitulos
+): Record<string, unknown> {
+  const param: Record<string, unknown> = {
+    registros_por_pagina: 100,
+    apenas_importado_api: "N",
+    filtrar_por_status: filtros.situacao,
+  };
+
+  const de = dateInputParaOmie(filtros.registroDe);
+  const ate = dateInputParaOmie(filtros.registroAte);
+  if (de) param.filtrar_por_registro_de = de;
+  if (ate) param.filtrar_por_registro_ate = ate;
+
+  return param;
+}
+
+/** Lista os títulos que batem com os filtros, paginando até o fim. */
+export async function listarTitulos(
+  creds: OmieCreds,
+  filtros: FiltrosTitulos
+): Promise<OmieTitulo[]> {
+  const base = buildListarContasReceberParam(filtros);
   const out: OmieTitulo[] = [];
   let pagina = 1;
   let totalPaginas = 1;
@@ -80,12 +113,7 @@ export async function listarAVencer(creds: OmieCreds): Promise<OmieTitulo[]> {
     const resp = await omieCall<ListarContasReceberResp>(
       "financas/contareceber",
       "ListarContasReceber",
-      {
-        pagina,
-        registros_por_pagina: 100,
-        apenas_importado_api: "N",
-        filtrar_por_status: "AVENCER",
-      },
+      { ...base, pagina },
       creds
     );
     out.push(...(resp.conta_receber_cadastro ?? []));
