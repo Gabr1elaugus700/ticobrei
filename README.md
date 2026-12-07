@@ -1,17 +1,42 @@
 # TicoBrei — Portal de Boletos
 
-Portal multi-tenant para escritórios contábeis **revisarem, filtrarem e dispararem**
-boletos e PIX no WhatsApp (via Evolution API), com os dados vindos da **Omie**.
-Reconstrói, em um app Next.js único, a lógica que hoje roda num fluxo n8n — mas com
-**controle humano**: o cliente escolhe o que enviar.
+Portal **multi-tenant** para escritórios contábeis **revisarem, filtrarem e dispararem**
+boletos e PIX no WhatsApp (via **Evolution API**), com os dados vindos da **Omie**.
+Reconstrói, em um app Next.js único, a lógica que antes rodava num fluxo n8n — mas com
+**controle humano**: o operador escolhe o que enviar, acompanha o disparo ao vivo e
+retoma de onde parou se algo cair.
 
 ## Stack
 
-- **Next.js (App Router)** + TypeScript + Tailwind (paleta verde "Tico")
+- **Next.js 15 (App Router)** + React 19 + TypeScript + Tailwind
 - **Postgres** (dados) + **pg-boss** (fila de envio, sem Redis)
-- **Worker Node** separado (processa a fila com delay anti-bloqueio) via **PM2**
-- **Auth.js** (credentials) com login por tenant
-- Credenciais Omie/Evolution **criptografadas** (AES-256-GCM) no banco
+- **Worker Node** separado, que consome a fila com delay anti-bloqueio — gerenciado por **PM2**
+- **Auth.js (next-auth v5)** com login por tenant (credentials + bcrypt)
+- Credenciais Omie/Evolution de cada tenant **criptografadas** (AES-256-GCM) no banco
+
+## Como funciona
+
+1. O portal consulta na Omie os títulos a vencer do tenant (proxy server-side) e os lista
+   com filtros (boleto / PIX / tipo).
+2. O operador **seleciona** os títulos e confirma o lote.
+3. O lote vai para a fila (pg-boss); o **worker** processa item a item:
+   busca o documento na Omie (boleto/PIX) → envia pela Evolution (documento + mensagem
+   personalizada via template `{contato}` / `{valor}` / `{vencimento}`) → atualiza o status.
+4. Entre os envios há um **delay aleatório** (anti-bloqueio do WhatsApp). Envios na mesma
+   instância Evolution são **serializados**; instâncias diferentes rodam em paralelo.
+
+### Lote retomável (tenants com `controleLote`)
+
+Para tenants com o controle de lote ligado, cada disparo mantém uma **trilha de eventos**
+(`BatchEvent`) e marcas de início/heartbeat/fim, alimentando a timeline na tela. Se o
+processo cair no meio:
+
+- no boot, o worker encontra os lotes deixados em `enviando` e os **reenfileira** para
+  continuar do ponto onde pararam (os itens já `enviado` são pulados);
+- os itens presos em `enviando` — ambíguos, pode ser que a mensagem tenha saído — viram
+  **`incerto`** para o operador decidir reenviar, em vez de arriscar duplicar o documento.
+
+Itens com `erro` podem ser **reenviados** individualmente pela UI.
 
 ## Rodando localmente
 
@@ -26,8 +51,8 @@ Reconstrói, em um app Next.js único, a lógica que hoje roda num fluxo n8n —
    - `DATABASE_URL` — seu Postgres
    - `AUTH_SECRET` — `openssl rand -base64 32`
    - `ENCRYPTION_KEY` — `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   - `SEED_ORIEN_*` — **use chaves NOVAS da Omie/Evolution** (as antigas vazaram em texto puro)
-3. Crie o schema e popule o tenant Orien:
+   - `SEED_ORIEN_*` / `SEED_SUPERADMIN_*` — dados do seed (**use chaves NOVAS** da Omie/Evolution)
+3. Crie o schema e popule o tenant inicial:
    ```bash
    npm run db:push
    npm run db:seed
@@ -46,29 +71,46 @@ npm install && npm run build
 pm2 start ecosystem.config.js
 ```
 
+O `ecosystem.config.js` sobe os dois processos (web + worker). Há também um
+`docker-compose.yml` para o Postgres.
+
+## Scripts
+
+| Script | O que faz |
+| --- | --- |
+| `npm run dev` | Portal Next.js em desenvolvimento |
+| `npm run build` / `npm start` | Build e start de produção |
+| `npm run worker` / `npm run worker:dev` | Worker de envio (fila) — prod / watch |
+| `npm run db:push` | Aplica o schema Prisma no banco |
+| `npm run db:seed` | Popula o tenant Orien + super-admin |
+| `npm run db:generate` | Gera o Prisma Client |
+
 ## Estrutura
 
 ```
-app/            telas (login, dashboard) + rota do Auth.js
-lib/            prisma, crypto (AES), queue (pg-boss)
+app/            telas (login, dashboard, lotes, config, admin) + rota do Auth.js
+app/actions/    server actions (auth, lotes, tenant, admin)
+components/      UI (tabelas, formulários, botões de disparo/reenvio/retomada)
+lib/            prisma, crypto (AES), queue (pg-boss), omie, evolution,
+                envio (motor), recuperacao (lotes órfãos), mutex, creds, tenant
 worker/         processo de envio (consome a fila)
 prisma/         schema + seed
 auth.ts         configuração do Auth.js
 ecosystem.config.js   PM2 (web + worker)
 ```
 
-## Roteiro
+## Modelo de dados (resumo)
 
-- **Fase 0 — casca** ✅ Next.js, banco, auth, fila/worker esqueleto, seed Orien
-- **Fase 1** — listar títulos a vencer da Omie (proxy server-side) + filtros
-- **Fase 2** — seleção + tela de confirmação do lote
-- **Fase 3** — motor de envio real (worker: Omie → Evolution) + status ao vivo
-- **Fase 4** — histórico + config do tenant + branding
-- **Fase 5** — super-admin multi-tenant + retry de erros
+- **Tenant** — escritório; guarda credenciais Omie/Evolution (cifradas), branding e a flag `controleLote`.
+- **User** — `super_admin` | `admin_escritorio` | `operador`, vinculado a um tenant.
+- **SendBatch** — um lote de disparo (`rascunho` → `enviando` → `concluido` / `interrompido`).
+- **BatchItem** — cada título do lote (`fila` → `enviando` → `enviado` / `erro` / `incerto`).
+- **BatchEvent** — trilha de auditoria por marco do lote / resultado de item.
 
 ## Segurança
 
-- As credenciais dos tenants ficam **criptografadas** no banco e só são usadas no
-  servidor — nunca chegam ao browser.
+- As credenciais dos tenants ficam **criptografadas** (AES-256-GCM) no banco e só são
+  usadas no servidor — nunca chegam ao browser.
 - ⚠️ As chaves Omie/Evolution do fluxo n8n original circularam em texto puro:
   **rotacione-as** antes do go-live.
+- O `.env` real **não** é versionado (só o `.env.example`, com placeholders).
