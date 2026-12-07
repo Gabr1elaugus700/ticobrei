@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getTenantAtual, credenciaisOmie } from "@/lib/tenant";
 import { consultarCliente, montarNumero, nomeContato } from "@/lib/omie";
 import { enfileirarLote } from "@/lib/queue";
+import { prepararRetomada } from "@/lib/recuperacao";
 
 const itemSchema = z.object({
   codLancamento: z.string().min(1),
@@ -119,7 +120,10 @@ export async function removerItem(itemId: string): Promise<void> {
   revalidatePath(`/lotes/${item.batchId}`);
 }
 
-/** Reenvia os itens que falharam: reseta erros para a fila e reenfileira. */
+/**
+ * Reenvia as pendências: reseta para a fila os itens com erro e os marcados
+ * como incertos (interrompidos no meio do envio) e reenfileira o lote.
+ */
 export async function reenviarErros(batchId: string): Promise<void> {
   const tenant = await getTenantAtual();
   if (!tenant) throw new Error("Sessão inválida.");
@@ -129,19 +133,44 @@ export async function reenviarErros(batchId: string): Promise<void> {
     throw new Error("Lote não encontrado.");
   }
 
-  const comErro = await prisma.batchItem.count({
-    where: { batchId, status: "erro" },
+  const pendentes = await prisma.batchItem.count({
+    where: { batchId, status: { in: ["erro", "incerto"] } },
   });
-  if (comErro === 0) throw new Error("Não há itens com erro para reenviar.");
+  if (pendentes === 0) {
+    throw new Error("Não há itens com erro ou incertos para reenviar.");
+  }
 
   await prisma.batchItem.updateMany({
-    where: { batchId, status: "erro" },
+    where: { batchId, status: { in: ["erro", "incerto"] } },
     data: { status: "fila", erroMsg: null },
   });
   await prisma.sendBatch.update({
     where: { id: batchId },
     data: { status: "enviando" },
   });
+  await enfileirarLote(batchId);
+
+  revalidatePath(`/lotes/${batchId}`);
+}
+
+/**
+ * Retoma um lote que ficou preso em "enviando" (worker caiu no meio). Marca
+ * os itens presos como "incerto" (revisão), mantém os já enviados e
+ * reenfileira para continuar os pendentes do ponto onde parou.
+ */
+export async function retomarLote(batchId: string): Promise<void> {
+  const tenant = await getTenantAtual();
+  if (!tenant) throw new Error("Sessão inválida.");
+
+  const batch = await prisma.sendBatch.findUnique({ where: { id: batchId } });
+  if (!batch || batch.tenantId !== tenant.id) {
+    throw new Error("Lote não encontrado.");
+  }
+  if (batch.status !== "enviando" && batch.status !== "interrompido") {
+    throw new Error("Só é possível retomar um lote em andamento ou interrompido.");
+  }
+
+  await prepararRetomada(batchId);
   await enfileirarLote(batchId);
 
   revalidatePath(`/lotes/${batchId}`);

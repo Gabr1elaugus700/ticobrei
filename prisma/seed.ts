@@ -24,10 +24,11 @@ async function main() {
 
   const tenant = await prisma.tenant.upsert({
     where: { slug },
-    update: {},
+    update: { controleLote: true },
     create: {
       nome: "Orien Contábil",
       slug,
+      controleLote: true,
       omieAppKey: encrypt(process.env.SEED_ORIEN_OMIE_APP_KEY ?? "PREENCHER"),
       omieAppSecret: encrypt(process.env.SEED_ORIEN_OMIE_APP_SECRET ?? "PREENCHER"),
       evolutionBaseUrl:

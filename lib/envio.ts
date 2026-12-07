@@ -29,10 +29,37 @@ function renderTemplate(
 }
 
 /**
+ * Grava um evento no registro de log do lote. Só registra quando o tenant
+ * tem o controle de lote ligado (por ora, só a Orien) — assim os demais
+ * tenants seguem com o comportamento simples de antes.
+ */
+async function logEvento(
+  controle: boolean,
+  batchId: string,
+  tipo: string,
+  mensagem?: string | null,
+  itemId?: string | null
+): Promise<void> {
+  if (!controle) return;
+  try {
+    await prisma.batchEvent.create({
+      data: { batchId, tipo, mensagem: mensagem ?? null, itemId: itemId ?? null },
+    });
+  } catch (e) {
+    // Log nunca pode derrubar o envio.
+    console.warn(`[envio] falha ao gravar evento ${tipo} do lote ${batchId}:`, e);
+  }
+}
+
+/**
  * Processa um lote: para cada item ainda não enviado, busca o link do
  * documento na Omie (boleto ou PIX), envia pela Evolution (documento +
  * mensagem) e atualiza o status. Aplica delay anti-bloqueio entre itens.
- * Idempotente: itens já "enviado" são pulados (seguro em caso de retry).
+ *
+ * Idempotente e retomável: só processa itens em "fila" (ou presos em
+ * "enviando"); "enviado", "erro" e "incerto" são preservados. Com o
+ * controle de lote ligado, registra início/heartbeat/eventos/fim para
+ * permitir auditoria e retomada a partir do ponto onde parou.
  */
 export async function processarLote(batchId: string): Promise<void> {
   const batch = await prisma.sendBatch.findUnique({
@@ -44,86 +71,137 @@ export async function processarLote(batchId: string): Promise<void> {
     return;
   }
 
+  const controle = batch.tenant.controleLote;
+  const agora = new Date();
+
+  // Primeiro início: snapshot do total buscado + marca de início.
+  const primeiraVez = batch.iniciadoEm == null;
   await prisma.sendBatch.update({
     where: { id: batchId },
-    data: { status: "enviando" },
+    data: {
+      status: "enviando",
+      ...(controle
+        ? {
+            heartbeatEm: agora,
+            ...(primeiraVez
+              ? { iniciadoEm: agora, totalItens: batch.itens.length }
+              : {}),
+          }
+        : {}),
+    },
   });
+  if (controle) {
+    await logEvento(
+      controle,
+      batchId,
+      primeiraVez ? "lote_iniciado" : "lote_retomado",
+      primeiraVez
+        ? `Disparo iniciado: ${batch.itens.length} item(ns) no lote.`
+        : "Disparo retomado — continuando os itens pendentes."
+    );
+  }
 
   const omie = credenciaisOmie(batch.tenant);
   const evo = credenciaisEvolution(batch.tenant);
   const template = batch.tenant.mensagemTemplate;
 
-  const pendentes = batch.itens.filter((i) => i.status !== "enviado");
+  // Pendentes = quem ainda não foi: "fila" (ou algum preso em "enviando").
+  // "enviado" já foi; "erro" e "incerto" aguardam decisão do operador.
+  const pendentes = batch.itens.filter(
+    (i) => i.status === "fila" || i.status === "enviando"
+  );
 
   // Serializa os envios por instância Evolution: dois lotes na mesma
   // instância nunca enviam ao mesmo tempo; instâncias diferentes rodam
   // em paralelo.
   const instanceKey = `${evo.baseUrl}|${evo.instance}`;
   await runExclusive(instanceKey, async () => {
-  for (let idx = 0; idx < pendentes.length; idx++) {
-    const item = pendentes[idx];
+    for (let idx = 0; idx < pendentes.length; idx++) {
+      const item = pendentes[idx];
 
-    await prisma.batchItem.update({
-      where: { id: item.id },
-      data: { status: "enviando" },
-    });
-
-    try {
-      if (!item.numeroWhatsapp) {
-        throw new Error("Cliente sem telefone cadastrado na Omie.");
+      await prisma.batchItem.update({
+        where: { id: item.id },
+        data: { status: "enviando", tentativas: { increment: 1 } },
+      });
+      if (controle) {
+        await prisma.sendBatch.update({
+          where: { id: batchId },
+          data: { heartbeatEm: new Date() },
+        });
       }
 
-      const ehPix = item.tipoDoc.toUpperCase() === "PIX";
-      const link = ehPix
-        ? (await obterPix(item.codLancamento, omie)).cUrlPix
-        : (await obterBoleto(item.codLancamento, omie)).cLinkBoleto;
+      try {
+        if (!item.numeroWhatsapp) {
+          throw new Error("Cliente sem telefone cadastrado na Omie.");
+        }
 
-      if (!link) {
-        throw new Error(
-          "Documento ainda não disponível na Omie (boleto/PIX não gerado)."
+        const ehPix = item.tipoDoc.toUpperCase() === "PIX";
+        const link = ehPix
+          ? (await obterPix(item.codLancamento, omie)).cUrlPix
+          : (await obterBoleto(item.codLancamento, omie)).cLinkBoleto;
+
+        if (!link) {
+          throw new Error(
+            "Documento ainda não disponível na Omie (boleto/PIX não gerado)."
+          );
+        }
+
+        const texto = renderTemplate(template, {
+          contato: item.contato ?? "",
+          valor: Number(item.valor),
+          vencimento: item.vencimento,
+        });
+
+        await enviarDocumento(
+          evo,
+          item.numeroWhatsapp,
+          link,
+          ehPix ? "PIX.pdf" : "Boleto.pdf"
+        );
+        await enviarTexto(evo, item.numeroWhatsapp, texto);
+
+        await prisma.batchItem.update({
+          where: { id: item.id },
+          data: { status: "enviado", enviadoEm: new Date(), erroMsg: null },
+        });
+        await logEvento(
+          controle,
+          batchId,
+          "item_enviado",
+          `Enviado para ${item.contato || item.codCliente} (${item.numeroWhatsapp}).`,
+          item.id
+        );
+      } catch (e) {
+        const msg = (e instanceof Error ? e.message : "Erro desconhecido").slice(
+          0,
+          500
+        );
+        await prisma.batchItem.update({
+          where: { id: item.id },
+          data: { status: "erro", erroMsg: msg },
+        });
+        await logEvento(
+          controle,
+          batchId,
+          "item_erro",
+          `Falha com ${item.contato || item.codCliente}: ${msg}`,
+          item.id
         );
       }
 
-      const texto = renderTemplate(template, {
-        contato: item.contato ?? "",
-        valor: Number(item.valor),
-        vencimento: item.vencimento,
-      });
-
-      await enviarDocumento(
-        evo,
-        item.numeroWhatsapp,
-        link,
-        ehPix ? "PIX.pdf" : "Boleto.pdf"
-      );
-      await enviarTexto(evo, item.numeroWhatsapp, texto);
-
-      await prisma.batchItem.update({
-        where: { id: item.id },
-        data: { status: "enviado", enviadoEm: new Date(), erroMsg: null },
-      });
-    } catch (e) {
-      await prisma.batchItem.update({
-        where: { id: item.id },
-        data: {
-          status: "erro",
-          erroMsg: (e instanceof Error ? e.message : "Erro desconhecido").slice(
-            0,
-            500
-          ),
-        },
-      });
+      // Delay anti-bloqueio entre envios (não após o último).
+      if (idx < pendentes.length - 1) {
+        await sleep(delayAleatorioMs());
+      }
     }
-
-    // Delay anti-bloqueio entre envios (não após o último).
-    if (idx < pendentes.length - 1) {
-      await sleep(delayAleatorioMs());
-    }
-  }
   });
 
   await prisma.sendBatch.update({
     where: { id: batchId },
-    data: { status: "concluido" },
+    data: {
+      status: "concluido",
+      ...(controle ? { concluidoEm: new Date() } : {}),
+    },
   });
+  await logEvento(controle, batchId, "lote_concluido", "Disparo concluído.");
 }

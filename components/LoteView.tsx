@@ -20,12 +20,31 @@ const STATUS_ITEM: Record<string, { label: string; cls: string; dot: string }> =
   enviando: { label: "Enviando", cls: "bg-soon/10 text-soon", dot: "#E8913A" },
   enviado: { label: "Enviado", cls: "bg-received/10 text-received", dot: "#0E9F6E" },
   erro: { label: "Erro", cls: "bg-overdue/10 text-overdue", dot: "#E0475B" },
+  incerto: { label: "Incerto", cls: "bg-soon/10 text-soon", dot: "#B98A2E" },
 };
 
 const STATUS_LOTE: Record<string, { label: string; cls: string }> = {
   rascunho: { label: "Rascunho", cls: "bg-brand-soft text-brand-strong" },
   enviando: { label: "Enviando", cls: "bg-soon/10 text-soon" },
   concluido: { label: "Concluído", cls: "bg-received/10 text-received" },
+  interrompido: { label: "Interrompido", cls: "bg-overdue/10 text-overdue" },
+};
+
+export type LoteEventoView = {
+  id: string;
+  tipo: string;
+  mensagem: string | null;
+  criadoEm: string; // já formatado (dd/mm hh:mm:ss)
+};
+
+const EVENTO_COR: Record<string, string> = {
+  lote_iniciado: "#4B3BEB",
+  item_enviado: "#0E9F6E",
+  item_erro: "#E0475B",
+  item_incerto: "#B98A2E",
+  lote_retomado: "#4B3BEB",
+  lote_interrompido: "#E0475B",
+  lote_concluido: "#0E9F6E",
 };
 
 /**
@@ -42,6 +61,13 @@ export function LoteView({
   slotDescartar,
   slotDisparar,
   slotReenviar,
+  controle = false,
+  totalItens,
+  iniciadoEm,
+  concluidoEm,
+  travado = false,
+  eventos,
+  slotRetomar,
 }: {
   tenantNome: string;
   status: string;
@@ -51,11 +77,25 @@ export function LoteView({
   slotDescartar?: ReactNode;
   slotDisparar?: ReactNode;
   slotReenviar?: ReactNode;
+  /** Controle de lote (log + retomada) — só a Orien por ora. */
+  controle?: boolean;
+  totalItens?: number | null;
+  iniciadoEm?: string | null;
+  concluidoEm?: string | null;
+  travado?: boolean;
+  eventos?: LoteEventoView[];
+  slotRetomar?: ReactNode;
 }) {
   const total = itens.reduce((s, i) => s + i.valor, 0);
   const enviados = itens.filter((i) => i.status === "enviado").length;
   const erros = itens.filter((i) => i.status === "erro").length;
+  const incertos = itens.filter((i) => i.status === "incerto").length;
+  const pendentes = itens.filter(
+    (i) => i.status === "fila" || i.status === "enviando"
+  ).length;
   const semTelefone = itens.filter((i) => !i.numeroWhatsapp).length;
+  // Total "buscado" = snapshot no disparo, se houver; senão, os itens atuais.
+  const buscado = controle && totalItens != null ? totalItens : itens.length;
   const pct = itens.length ? Math.round((enviados / itens.length) * 100) : 0;
 
   const isRascunho = status === "rascunho";
@@ -113,14 +153,46 @@ export function LoteView({
 
         {/* Resumo */}
         <div className="mb-4 flex flex-wrap gap-x-10 gap-y-3 rounded-2xl border border-line bg-surface p-5 shadow-card">
-          <Stat rotulo="Itens" valor={String(itens.length)} />
+          <Stat rotulo={controle ? "Buscados" : "Itens"} valor={String(buscado)} />
           <Stat rotulo="Total" valor={formatBRL(total)} />
-          <Stat rotulo="Enviados" valor={`${enviados}/${itens.length}`} cor="text-received" />
+          <Stat rotulo="Enviados" valor={`${enviados}/${buscado}`} cor="text-received" />
+          {controle && !isRascunho && (
+            <Stat rotulo="Pendentes" valor={String(pendentes)} />
+          )}
           {erros > 0 && <Stat rotulo="Erros" valor={String(erros)} cor="text-overdue" />}
+          {incertos > 0 && (
+            <Stat rotulo="Incertos" valor={String(incertos)} cor="text-soon" />
+          )}
           {isRascunho && semTelefone > 0 && (
             <Stat rotulo="Sem telefone" valor={String(semTelefone)} cor="text-overdue" />
           )}
         </div>
+
+        {controle && !isRascunho && (iniciadoEm || concluidoEm) && (
+          <p className="mb-4 text-[12px] text-muted">
+            {iniciadoEm && <>Iniciado em {iniciadoEm}</>}
+            {iniciadoEm && concluidoEm && " · "}
+            {concluidoEm && <>Concluído em {concluidoEm}</>}
+          </p>
+        )}
+
+        {controle && travado && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-overdue/20 bg-overdue/5 px-4 py-3 text-sm text-ink">
+            <svg className="mt-0.5 shrink-0 text-overdue" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <span>
+              Este lote está marcado como <strong>enviando</strong> mas parou de dar sinal de vida — provavelmente o processo de envio caiu. Use <strong>Retomar envio</strong> para continuar de onde parou.
+            </span>
+          </div>
+        )}
+
+        {incertos > 0 && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-soon/20 bg-soon/5 px-4 py-3 text-sm text-ink">
+            <svg className="mt-0.5 shrink-0 text-soon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            <span>
+              <strong>{incertos}</strong> item(ns) <strong>incerto(s)</strong>: o envio foi interrompido no meio e não dá pra confirmar se o WhatsApp chegou. Revise antes de reenviar para não duplicar o documento.
+            </span>
+          </div>
+        )}
 
         {!isRascunho && (
           <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-line">
@@ -214,19 +286,57 @@ export function LoteView({
               <div>{slotDisparar}</div>
             </>
           ) : isEnviando ? (
-            <div className="ml-auto flex items-center gap-2 text-sm text-muted">
-              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-received" />
-              Enviando ({enviados}/{itens.length})…
+            <div className="ml-auto flex items-center gap-4">
+              {travado ? (
+                slotRetomar
+              ) : (
+                <span className="flex items-center gap-2 text-sm text-muted">
+                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-received" />
+                  Enviando ({enviados}/{buscado})…
+                </span>
+              )}
+            </div>
+          ) : status === "interrompido" ? (
+            <div className="ml-auto flex items-center gap-4">
+              <span className="text-sm text-muted">
+                Interrompido: {enviados}/{buscado} enviado(s), {pendentes} pendente(s).
+              </span>
+              {slotRetomar}
             </div>
           ) : (
             <div className="ml-auto flex items-center gap-4">
               <span className="text-sm text-muted">
-                Concluído: {enviados} enviado(s){erros > 0 && `, ${erros} com erro`}.
+                Concluído: {enviados} enviado(s)
+                {erros > 0 && `, ${erros} com erro`}
+                {incertos > 0 && `, ${incertos} incerto(s)`}.
               </span>
               {slotReenviar}
             </div>
           )}
         </div>
+
+        {/* Registro de log (timeline) */}
+        {controle && eventos && eventos.length > 0 && (
+          <div className="mt-8">
+            <h2 className="mb-3 font-display text-[16px] font-semibold text-ink">
+              Registro do disparo
+            </h2>
+            <div className="overflow-hidden rounded-[16px] border border-line bg-surface shadow-card">
+              <ul className="divide-y divide-line">
+                {eventos.map((ev) => (
+                  <li key={ev.id} className="flex items-start gap-3 px-5 py-3 text-[13px]">
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: EVENTO_COR[ev.tipo] ?? "#9AA3B8" }}
+                    />
+                    <span className="w-[130px] shrink-0 text-muted tnum">{ev.criadoEm}</span>
+                    <span className="text-ink/90">{ev.mensagem ?? ev.tipo}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

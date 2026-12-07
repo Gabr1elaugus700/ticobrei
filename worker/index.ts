@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { getBoss, QUEUE_LOTE } from "../lib/queue";
 import { processarLote } from "../lib/envio";
+import { recuperarLotesOrfaos } from "../lib/recuperacao";
 
 /**
  * Worker de envio. Roda como processo separado (PM2), ao lado do Next.
@@ -10,6 +11,12 @@ import { processarLote } from "../lib/envio";
 async function main() {
   const boss = await getBoss();
   await boss.createQueue(QUEUE_LOTE);
+
+  // Recupera lotes deixados "enviando" por um processo que caiu: reenfileira
+  // para continuar do ponto onde parou.
+  await recuperarLotesOrfaos().catch((e) =>
+    console.error("[worker] recuperação inicial falhou:", e)
+  );
 
   console.log(`[worker] online — ouvindo a fila "${QUEUE_LOTE}"`);
 

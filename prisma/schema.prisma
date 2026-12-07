@@ -28,6 +28,10 @@ model Tenant {
   corPrimaria      String  @default("#16A34A")
   whatsappAdmin    String? // recebe avisos de erro de envio
 
+  // Controle de lote retomável (log + recuperação). Liga por tenant;
+  // por ora, ativo só na Orien.
+  controleLote Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -56,9 +60,17 @@ model SendBatch {
   tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   criadoPorId String
   criadoPor   User        @relation(fields: [criadoPorId], references: [id])
-  status      String      @default("rascunho") // rascunho | enviando | concluido
+  status      String      @default("rascunho") // rascunho | enviando | concluido | interrompido
   criadoEm    DateTime    @default(now())
-  itens       BatchItem[]
+
+  // Controle do disparo (preenchido quando o tenant tem controleLote).
+  totalItens  Int?      // snapshot: quantos itens o lote se propôs a disparar
+  iniciadoEm  DateTime? // início do processamento
+  concluidoEm DateTime? // término do processamento
+  heartbeatEm DateTime? // marca de vida durante o envio (detecta travamento)
+
+  itens   BatchItem[]
+  eventos BatchEvent[]
 
   @@index([tenantId])
 }
@@ -74,10 +86,29 @@ model BatchItem {
   vencimento     String // data_vencimento (dd/mm/aaaa, como a Omie retorna)
   contato        String? // nome do contato (p/ personalizar a mensagem)
   numeroWhatsapp String?
-  status         String    @default("fila") // fila | enviando | enviado | erro
+  status         String    @default("fila") // fila | enviando | enviado | erro | incerto
   erroMsg        String?
   enviadoEm      DateTime?
+  tentativas     Int       @default(0) // nº de tentativas de envio
 
   @@index([batchId])
   @@index([status])
+}
+
+/**
+ * Registro de log do disparo: um evento por marco do lote ou por resultado
+ * de item. Serve de trilha de auditoria e alimenta a timeline na tela.
+ */
+model BatchEvent {
+  id       String    @id @default(cuid())
+  batchId  String
+  batch    SendBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  itemId   String? // item relacionado, quando o evento é de um item
+  // lote_iniciado | item_enviado | item_erro | item_incerto
+  // | lote_retomado | lote_concluido | lote_interrompido
+  tipo     String
+  mensagem String?
+  criadoEm DateTime  @default(now())
+
+  @@index([batchId])
 }
