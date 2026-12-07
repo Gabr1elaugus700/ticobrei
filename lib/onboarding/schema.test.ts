@@ -99,6 +99,15 @@ describe("onboardingSchema", () => {
       onboardingSchema.safeParse({ ...formOk, honorarios: "0" }).success
     ).toBe(false);
   });
+
+  it("rejeita data fora do formato dd/mm/aaaa", () => {
+    expect(
+      onboardingSchema.safeParse({ ...formOk, data: "7 de dezembro" }).success
+    ).toBe(false);
+    expect(
+      onboardingSchema.safeParse({ ...formOk, data: "2026-12-07" }).success
+    ).toBe(false);
+  });
 });
 
 describe("normalizarOnboarding", () => {

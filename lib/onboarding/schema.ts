@@ -101,7 +101,10 @@ export const onboardingSchema = z.object({
     .min(1, "Dia entre 1 e 31.")
     .max(31, "Dia entre 1 e 31."),
   local: z.string().trim().min(1, "Informe o local."),
-  data: z.string().trim().min(1, "Informe a data."),
+  data: z
+    .string()
+    .trim()
+    .regex(/^\d{2}\/\d{2}\/\d{4}$/, "Data deve estar no formato dd/mm/aaaa."),
   // Bloco troca de escritório (RF-10): só persistido.
   trocaEscritorio: z.record(z.unknown()).optional(),
 });
