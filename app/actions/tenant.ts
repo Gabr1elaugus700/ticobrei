@@ -18,6 +18,15 @@ const schema = z.object({
   omieAppKey: z.string().optional(),
   omieAppSecret: z.string().optional(),
   evolutionApiKey: z.string().optional(),
+  // ClickSign (segredos cifrados + ambiente).
+  clicksignToken: z.string().optional(),
+  clicksignAmbiente: z.string().optional(),
+  clicksignWebhookSecret: z.string().optional(),
+  // Molde do Contrato de Serviço na Omie (não secreto).
+  omieContratoCodServico: z.string().optional(),
+  omieContratoContaCorrente: z.string().optional(),
+  omieContratoCategoria: z.string().optional(),
+  omieContratoTipoVencimento: z.string().optional(),
 });
 
 export async function salvarConfig(formData: FormData): Promise<void> {
@@ -50,6 +59,21 @@ export async function salvarConfig(formData: FormData): Promise<void> {
     data.omieAppSecret = encrypt(d.omieAppSecret.trim());
   if (d.evolutionApiKey?.trim())
     data.evolutionApiKey = encrypt(d.evolutionApiKey.trim());
+
+  // ClickSign: segredos cifrados só quando preenchidos; ambiente sempre.
+  if (d.clicksignToken?.trim())
+    data.clicksignToken = encrypt(d.clicksignToken.trim());
+  if (d.clicksignWebhookSecret?.trim())
+    data.clicksignWebhookSecret = encrypt(d.clicksignWebhookSecret.trim());
+  if (d.clicksignAmbiente)
+    data.clicksignAmbiente =
+      d.clicksignAmbiente === "producao" ? "producao" : "sandbox";
+
+  // Molde do contrato (não secreto): atualiza sempre (permite limpar).
+  data.omieContratoCodServico = d.omieContratoCodServico?.trim() || null;
+  data.omieContratoContaCorrente = d.omieContratoContaCorrente?.trim() || null;
+  data.omieContratoCategoria = d.omieContratoCategoria?.trim() || null;
+  data.omieContratoTipoVencimento = d.omieContratoTipoVencimento?.trim() || null;
 
   await prisma.tenant.update({ where: { id: tenant.id }, data });
 

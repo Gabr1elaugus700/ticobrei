@@ -196,6 +196,7 @@ model Onboarding {
 
   eventos OnboardingEvent[]
 
+  @@unique([tenantId, numero]) // número do contrato único por tenant (RF-9)
   @@index([tenantId])
   @@index([status])
 }

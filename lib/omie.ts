@@ -226,3 +226,197 @@ export async function obterPix(
     creds
   );
 }
+
+// ===========================================================================
+// Onboarding: cadastro do cliente + contrato de serviço (spec §7).
+// Disparado só APÓS a assinatura no ClickSign. Idempotente pela chave
+// codigo_cliente_integracao = id do Onboarding.
+// ===========================================================================
+
+/**
+ * Decodifica entidades HTML comuns (&amp;, &aacute; numéricas, etc.). A Omie
+ * devolve e espera nomes com caracteres especiais escapados (RNF-4); usar ao
+ * gravar/comparar razão social e endereços.
+ */
+export function decodeEntidadesHtml(s: string): string {
+  return (s ?? "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&amp;/g, "&"); // por último, p/ não decodificar em cascata
+}
+
+/** Soma `anos` a uma data "dd/mm/aaaa", devolvendo no mesmo formato. */
+export function dataMaisAnos(dataDDMMAAAA: string, anos: number): string {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((dataDDMMAAAA ?? "").trim());
+  if (!m) return dataDDMMAAAA;
+  const [, dd, mm, yyyy] = m;
+  return `${dd}/${mm}/${Number(yyyy) + anos}`;
+}
+
+// ---- UpsertCliente (RF-28) ------------------------------------------------
+
+export type UpsertClienteInput = {
+  onboardingId: string; // chave de idempotência (codigo_cliente_integracao)
+  razao: string;
+  cnpj: string; // só dígitos
+  email: string;
+  telefoneDdd: string;
+  telefoneNumero: string;
+  logradouro: string;
+  numeroEnd: string;
+  complemento?: string | null;
+  bairro: string;
+  cidade: string;
+  uf: string;
+  cep: string;
+};
+
+/**
+ * Monta o `param` do UpsertCliente — função pura (seam de teste).
+ * `codigo_cliente_integracao` = id do Onboarding garante a idempotência.
+ * 🔎 Confirmar no portal do dev: `cep`, `complemento`, `pessoa_fisica`.
+ */
+export function montarUpsertClienteParam(
+  i: UpsertClienteInput
+): Record<string, unknown> {
+  return {
+    codigo_cliente_integracao: i.onboardingId,
+    razao_social: decodeEntidadesHtml(i.razao),
+    cnpj_cpf: i.cnpj,
+    email: i.email,
+    telefone1_ddd: i.telefoneDdd,
+    telefone1_numero: i.telefoneNumero,
+    endereco: decodeEntidadesHtml(i.logradouro),
+    endereco_numero: i.numeroEnd,
+    complemento: i.complemento ? decodeEntidadesHtml(i.complemento) : "",
+    bairro: decodeEntidadesHtml(i.bairro),
+    cidade: `${decodeEntidadesHtml(i.cidade)} (${i.uf})`, // formato "Cidade (UF)"
+    estado: i.uf,
+    cep: i.cep,
+    tags: { tag: "Cliente" },
+  };
+}
+
+type UpsertClienteResp = {
+  codigo_cliente_omie?: number;
+  codigo_cliente_integracao?: string;
+};
+
+/** RF-28: cadastra/atualiza o cliente; devolve o codigo_cliente_omie. */
+export async function upsertCliente(
+  creds: OmieCreds,
+  param: Record<string, unknown>
+): Promise<string> {
+  const r = await omieCall<UpsertClienteResp>(
+    "geral/clientes",
+    "UpsertCliente",
+    param,
+    creds
+  );
+  if (r.codigo_cliente_omie == null) {
+    throw new OmieError("UpsertCliente", "resposta sem codigo_cliente_omie");
+  }
+  return String(r.codigo_cliente_omie);
+}
+
+// ---- IncluirContrato (RF-29) ----------------------------------------------
+
+/** "Molde" do contrato de serviço, vindo da config do tenant (RF-2). */
+export type MoldeContrato = {
+  codServico: string | null;
+  contaCorrente: string | null;
+  categoria: string | null;
+  tipoVencimento: string | null;
+};
+
+export type IncluirContratoInput = {
+  onboardingId: string; // cCodIntCtr (idempotência)
+  codigoClienteOmie: string;
+  numero: string; // cNumCtr
+  honorarios: number;
+  diaVencimento: number;
+  dataAssinatura: string; // dd/mm/aaaa → dVigInicial
+  molde: MoldeContrato;
+};
+
+/**
+ * Monta o `param` do IncluirContrato — função pura (seam de teste).
+ * Vigência: dVigInicial = data da assinatura; dVigFinal = +10 anos (Q-K).
+ * Faturamento mensal, dia fixo = diaVencimento. Serviço/conta/categoria vêm
+ * do molde do tenant.
+ *
+ * 🔎 Schema exato (nomes de cabeçalho/itens/parcelas) a confirmar no portal do
+ * dev / Postman. Os nomes abaixo são a melhor aproximação da doc da Omie e
+ * devem ser validados no app de teste antes do go-live.
+ */
+export function montarIncluirContratoParam(
+  i: IncluirContratoInput
+): Record<string, unknown> {
+  return {
+    cabecalho: {
+      cCodIntCtr: i.onboardingId,
+      nCodCli: Number(i.codigoClienteOmie),
+      cNumCtr: i.numero,
+      dVigInicial: i.dataAssinatura,
+      dVigFinal: dataMaisAnos(i.dataAssinatura, 10),
+      nDiaFat: i.diaVencimento,
+      cTipoFat: "M", // M = mensal 🔎
+      ...(i.molde.tipoVencimento ? { cTipoVenc: i.molde.tipoVencimento } : {}),
+      ...(i.molde.contaCorrente
+        ? { nCodCC: Number(i.molde.contaCorrente) }
+        : {}),
+    },
+    itensContrato: [
+      {
+        itemCabecalho: {
+          ...(i.molde.codServico
+            ? { nCodServico: Number(i.molde.codServico) }
+            : {}),
+          valorUnitario: i.honorarios,
+          quantidade: 1,
+          ...(i.molde.categoria ? { cCodCategoria: i.molde.categoria } : {}),
+        },
+      },
+    ],
+  };
+}
+
+type IncluirContratoResp = { nCodCtr?: number; cCodIntCtr?: string };
+
+/** RF-29: cria o contrato de serviço; devolve o nCodCtr. */
+export async function incluirContrato(
+  creds: OmieCreds,
+  param: Record<string, unknown>
+): Promise<string> {
+  const r = await omieCall<IncluirContratoResp>(
+    "servicos/contrato",
+    "IncluirContrato",
+    param,
+    creds
+  );
+  if (r.nCodCtr == null) {
+    throw new OmieError("IncluirContrato", "resposta sem nCodCtr");
+  }
+  return String(r.nCodCtr);
+}
+
+/**
+ * RF-30: ativa o contrato recém-criado ("Ativando um Contrato de Serviço").
+ * 🔎 Método/flag a confirmar no portal do dev — abaixo está a melhor
+ * aproximação (AlterarContrato com situação ATIVO). Validar no app de teste.
+ */
+export async function ativarContrato(
+  creds: OmieCreds,
+  nCodCtr: string
+): Promise<void> {
+  await omieCall<Record<string, unknown>>(
+    "servicos/contrato",
+    "AlterarContrato",
+    { cabecalho: { nCodCtr: Number(nCodCtr), cSituacao: "ATIVO" } },
+    creds
+  );
+}

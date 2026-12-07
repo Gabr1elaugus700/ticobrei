@@ -179,6 +179,36 @@ export function verificarHmac(
 }
 
 // ---------------------------------------------------------------------------
+// Extração do payload do webhook (JSON:API / v1.9) — RF-26.
+// 🔎 A forma exata do payload varia entre v1.9 e v3; os caminhos abaixo cobrem
+// os mais prováveis e devem ser confirmados com um evento real no sandbox.
+// ---------------------------------------------------------------------------
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** Acha o onboardingId gravado em `metadata` ao criar o envelope. */
+export function extrairOnboardingId(payload: unknown): string | null {
+  const p = payload as any;
+  return (
+    p?.data?.metadata?.onboardingId ??
+    p?.metadata?.onboardingId ??
+    p?.envelope?.metadata?.onboardingId ??
+    p?.data?.envelope?.metadata?.onboardingId ??
+    p?.data?.attributes?.metadata?.onboardingId ??
+    null
+  );
+}
+
+/** Nome do evento do webhook (ex.: document_closed, auto_close, refusal). */
+export function extrairEventoWebhook(payload: unknown): string | null {
+  const p = payload as any;
+  const nome = p?.event?.name ?? p?.event ?? p?.data?.event ?? p?.type ?? null;
+  return typeof nome === "string" ? nome : null;
+}
+
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+// ---------------------------------------------------------------------------
 // Normalizadores.
 // ---------------------------------------------------------------------------
 

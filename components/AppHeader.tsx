@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { sair } from "@/app/actions/auth";
 
-type Active = "boletos" | "historico" | "config" | "admin";
+type Active = "boletos" | "historico" | "onboarding" | "config" | "admin";
 
 export function AppHeader({
   tenantNome,
@@ -20,6 +20,7 @@ export function AppHeader({
   const links: { href: string; label: string; key: Active }[] = [
     { href: "/", label: "Boletos", key: "boletos" },
     { href: "/lotes", label: "Histórico", key: "historico" },
+    { href: "/onboarding", label: "Contratos", key: "onboarding" },
     ...(podeConfig
       ? [{ href: "/config", label: "Config", key: "config" as Active }]
       : []),

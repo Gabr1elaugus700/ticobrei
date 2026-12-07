@@ -3,6 +3,8 @@ import crypto from "crypto";
 import {
   clicksignHost,
   envelopeBody,
+  extrairOnboardingId,
+  extrairEventoWebhook,
   documentBody,
   signerBody,
   requisitoAssinarBody,
@@ -157,6 +159,24 @@ describe("verificarHmac", () => {
 
   it("rejeita assinatura não-hex sem lançar", () => {
     expect(verificarHmac(secret, body, "não-é-hex")).toBe(false);
+  });
+});
+
+describe("extração do webhook", () => {
+  it("acha o onboardingId na metadata (vários formatos)", () => {
+    expect(extrairOnboardingId({ data: { metadata: { onboardingId: "onb_1" } } })).toBe("onb_1");
+    expect(extrairOnboardingId({ metadata: { onboardingId: "onb_2" } })).toBe("onb_2");
+    expect(
+      extrairOnboardingId({ data: { attributes: { metadata: { onboardingId: "onb_3" } } } })
+    ).toBe("onb_3");
+    expect(extrairOnboardingId({})).toBeNull();
+  });
+
+  it("lê o nome do evento", () => {
+    expect(extrairEventoWebhook({ event: { name: "document_closed" } })).toBe("document_closed");
+    expect(extrairEventoWebhook({ event: "auto_close" })).toBe("auto_close");
+    expect(extrairEventoWebhook({ type: "refusal" })).toBe("refusal");
+    expect(extrairEventoWebhook({})).toBeNull();
   });
 });
 

@@ -31,10 +31,12 @@ export function assinadoKey(onboardingId: string): string {
 export const dbStorage: Storage = {
   async put(key, bytes, opts) {
     const contentType = opts.contentType ?? "application/pdf";
+    // Prisma `Bytes` espera Uint8Array sobre ArrayBuffer (não o Buffer do Node).
+    const data = new Uint8Array(bytes);
     await prisma.storedFile.upsert({
       where: { key },
-      update: { bytes, contentType, tenantId: opts.tenantId },
-      create: { key, bytes, contentType, tenantId: opts.tenantId },
+      update: { bytes: data, contentType, tenantId: opts.tenantId },
+      create: { key, bytes: data, contentType, tenantId: opts.tenantId },
     });
   },
 
