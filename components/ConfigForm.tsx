@@ -11,6 +11,11 @@ type TenantData = {
   whatsappAdmin: string;
   corPrimaria: string;
   mensagemTemplate: string;
+  clicksignAmbiente: string;
+  omieContratoCodServico: string;
+  omieContratoContaCorrente: string;
+  omieContratoCategoria: string;
+  omieContratoTipoVencimento: string;
 };
 
 const field =
@@ -193,6 +198,111 @@ export function ConfigForm({
                 Recebe um aviso quando alguma cobrança falha. Formato: país + DDD +
                 número, só dígitos.
               </p>
+            </div>
+          </div>
+        </Section>
+
+        {/* ClickSign */}
+        <Section
+          title="ClickSign"
+          desc="Assinatura eletrônica do contrato. Token e segredo do webhook são cifrados; deixe em branco para manter os atuais."
+        >
+          <div className="space-y-5">
+            <div>
+              <label className={label} htmlFor="clicksignToken">Access token</label>
+              <input
+                id="clicksignToken"
+                name="clicksignToken"
+                type="password"
+                autoComplete="off"
+                placeholder="•••••••• — mantém o atual"
+                className={field}
+              />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className={label} htmlFor="clicksignAmbiente">Ambiente</label>
+                <select
+                  id="clicksignAmbiente"
+                  name="clicksignAmbiente"
+                  defaultValue={tenant.clicksignAmbiente || "sandbox"}
+                  className={field}
+                >
+                  <option value="sandbox">Sandbox (teste)</option>
+                  <option value="producao">Produção</option>
+                </select>
+              </div>
+              <div>
+                <label className={label} htmlFor="clicksignWebhookSecret">
+                  Segredo do webhook (HMAC)
+                </label>
+                <input
+                  id="clicksignWebhookSecret"
+                  name="clicksignWebhookSecret"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="•••••••• — mantém o atual"
+                  className={field}
+                />
+              </div>
+            </div>
+            <p className={hint}>
+              O webhook deve apontar para{" "}
+              <span className="tnum">https://garbai.com.br/api/clicksign/webhook</span>.
+              O segredo é o valor devolvido pela ClickSign ao cadastrar o webhook.
+            </p>
+          </div>
+        </Section>
+
+        {/* Contrato de Serviço (Omie) */}
+        <Section
+          title="Contrato de Serviço (Omie)"
+          desc="O molde usado para criar o contrato recorrente na Omie após a assinatura. Valores fornecidos pelo escritório."
+        >
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label className={label} htmlFor="omieContratoCodServico">
+                Código do serviço (nCodServico)
+              </label>
+              <input
+                id="omieContratoCodServico"
+                name="omieContratoCodServico"
+                defaultValue={tenant.omieContratoCodServico}
+                className={`${field} tnum`}
+              />
+            </div>
+            <div>
+              <label className={label} htmlFor="omieContratoContaCorrente">
+                Conta corrente
+              </label>
+              <input
+                id="omieContratoContaCorrente"
+                name="omieContratoContaCorrente"
+                defaultValue={tenant.omieContratoContaCorrente}
+                className={`${field} tnum`}
+              />
+            </div>
+            <div>
+              <label className={label} htmlFor="omieContratoCategoria">
+                Categoria
+              </label>
+              <input
+                id="omieContratoCategoria"
+                name="omieContratoCategoria"
+                defaultValue={tenant.omieContratoCategoria}
+                className={field}
+              />
+            </div>
+            <div>
+              <label className={label} htmlFor="omieContratoTipoVencimento">
+                Tipo de vencimento
+              </label>
+              <input
+                id="omieContratoTipoVencimento"
+                name="omieContratoTipoVencimento"
+                defaultValue={tenant.omieContratoTipoVencimento}
+                className={field}
+              />
             </div>
           </div>
         </Section>

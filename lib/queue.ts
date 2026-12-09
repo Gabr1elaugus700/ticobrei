@@ -7,6 +7,7 @@ import PgBoss from "pg-boss";
  */
 
 export const QUEUE_LOTE = "enviar-lote";
+export const QUEUE_ONBOARDING = "processar-onboarding";
 
 let boss: PgBoss | null = null;
 
@@ -25,4 +26,11 @@ export async function enfileirarLote(batchId: string): Promise<void> {
   const b = await getBoss();
   await b.createQueue(QUEUE_LOTE);
   await b.send(QUEUE_LOTE, { batchId });
+}
+
+/** Enfileira um onboarding para o worker avançar o próximo passo. */
+export async function enfileirarOnboarding(onboardingId: string): Promise<void> {
+  const b = await getBoss();
+  await b.createQueue(QUEUE_ONBOARDING);
+  await b.send(QUEUE_ONBOARDING, { onboardingId });
 }

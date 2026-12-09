@@ -11,9 +11,9 @@ datasource db {
 }
 
 model Tenant {
-  id    String @id @default(cuid())
-  nome  String
-  slug  String @unique
+  id   String @id @default(cuid())
+  nome String
+  slug String @unique
 
   // Credenciais criptografadas (AES-256-GCM) — nunca em texto puro.
   omieAppKey        String
@@ -32,11 +32,25 @@ model Tenant {
   // por ora, ativo só na Orien.
   controleLote Boolean @default(false)
 
+  // ClickSign (cifrado, AES-256-GCM) — assinatura eletrônica do contrato.
+  clicksignToken         String? // access token da API v3 (cifrado)
+  clicksignAmbiente      String  @default("sandbox") // sandbox | producao
+  clicksignWebhookSecret String? // segredo HMAC do webhook (cifrado)
+
+  // Molde do Contrato de Serviço na Omie (valores da Orien; preenchidos na
+  // config quando disponíveis). Alimentam o IncluirContrato (RF-2 / RF-29).
+  omieContratoCodServico     String? // nCodServico do serviço de honorários
+  omieContratoContaCorrente  String? // conta corrente do faturamento
+  omieContratoCategoria      String? // categoria (plano de contas)
+  omieContratoTipoVencimento String? // tipo de vencimento (molde)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users   User[]
-  batches SendBatch[]
+  users       User[]
+  batches     SendBatch[]
+  onboardings Onboarding[]
+  sequencias  ContratoSequencia[]
 }
 
 model User {
@@ -49,22 +63,23 @@ model User {
   role      String   @default("operador") // super_admin | admin_escritorio | operador
   createdAt DateTime @default(now())
 
-  batches SendBatch[]
+  batches     SendBatch[]
+  onboardings Onboarding[]
 
   @@index([tenantId])
 }
 
 model SendBatch {
-  id          String      @id @default(cuid())
+  id          String   @id @default(cuid())
   tenantId    String
-  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   criadoPorId String
-  criadoPor   User        @relation(fields: [criadoPorId], references: [id])
-  status      String      @default("rascunho") // rascunho | enviando | concluido | interrompido
-  criadoEm    DateTime    @default(now())
+  criadoPor   User     @relation(fields: [criadoPorId], references: [id])
+  status      String   @default("rascunho") // rascunho | enviando | concluido | interrompido
+  criadoEm    DateTime @default(now())
 
   // Controle do disparo (preenchido quando o tenant tem controleLote).
-  totalItens  Int?      // snapshot: quantos itens o lote se propôs a disparar
+  totalItens  Int? // snapshot: quantos itens o lote se propôs a disparar
   iniciadoEm  DateTime? // início do processamento
   concluidoEm DateTime? // término do processamento
   heartbeatEm DateTime? // marca de vida durante o envio (detecta travamento)
@@ -111,4 +126,123 @@ model BatchEvent {
   criadoEm DateTime  @default(now())
 
   @@index([batchId])
+}
+
+/**
+ * Onboarding de um cliente novo: do preenchimento do formulário à criação do
+ * contrato de serviço na Omie, passando pela assinatura no ClickSign.
+ * Fluxo "assina primeiro, Omie depois" (spec §4), retomável por passo —
+ * mesma filosofia do SendBatch. O `status` guarda em que ponto está; os ids
+ * externos (envelope/documento/cliente/contrato) são as chaves de
+ * idempotência que evitam recriar ao retomar.
+ */
+model Onboarding {
+  id          String @id @default(cuid())
+  tenantId    String
+  tenant      Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  criadoPorId String
+  criadoPor   User   @relation(fields: [criadoPorId], references: [id])
+
+  // ---- Dados do cliente (CONTRATANTE) ----
+  razao         String // razão social
+  cnpj          String // 14 dígitos
+  rep           String // nome do representante / sócio administrador
+  cpf           String // CPF do representante (11 dígitos)
+  nacionalidade String?
+  profissao     String?
+  enderecoRep   String? // endereço do representante (texto livre)
+
+  // Contato (obrigatório p/ Omie e ClickSign)
+  email          String
+  telefoneDdd    String // DDD (2 dígitos)
+  telefoneNumero String // número (8–9 dígitos)
+
+  // Endereço estruturado da empresa (via ViaCEP + complemento manual)
+  cep         String
+  logradouro  String
+  numeroEnd   String
+  complemento String?
+  bairro      String
+  cidade      String
+  uf          String
+
+  // ---- Dados do contrato ----
+  numero         String // número do contrato (AAAA/NNNNN), único por tenant
+  honorarios     Decimal @db.Decimal(14, 2) // honorário mensal (R$)
+  diaVencimento  Int // dia do mês (1–31)
+  local          String // cidade/UF da assinatura
+  dataAssinatura String // data informada no formulário (dd/mm/aaaa)
+
+  // Bloco "troca de escritório" (RF-10): apenas persistido, sem ação.
+  trocaEscritorio Json?
+
+  // ---- Estado da máquina (spec §4) ----
+  // rascunho | contrato_gerado | aguardando_assinatura | assinado |
+  // omie_ok | concluido | erro_<passo>
+  status  String  @default("rascunho")
+  erroMsg String?
+
+  // ---- Ids externos / artefatos (chaves de idempotência) ----
+  clicksignEnvelopeId String?
+  clicksignDocumentId String?
+  clicksignSignerId   String?
+  pdfContratoKey      String? // PDF não assinado (storage §9)
+  pdfAssinadoKey      String? // PDF assinado baixado do ClickSign
+  codigoClienteOmie   String? // retorno do UpsertCliente
+  nCodContratoOmie    String? // retorno do IncluirContrato
+
+  criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  eventos OnboardingEvent[]
+
+  @@unique([tenantId, numero]) // número do contrato único por tenant (RF-9)
+  @@index([tenantId])
+  @@index([status])
+}
+
+/**
+ * Trilha de auditoria do onboarding: um evento por marco de passo ou
+ * resultado. Espelha o BatchEvent e alimenta a timeline na tela.
+ */
+model OnboardingEvent {
+  id           String     @id @default(cuid())
+  onboardingId String
+  onboarding   Onboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+  // contrato_gerado | envelope_criado | enviado_assinatura | assinado
+  // | pdf_arquivado | cliente_omie | contrato_omie | concluido | erro_<passo>
+  tipo         String
+  mensagem     String?
+  criadoEm     DateTime   @default(now())
+
+  @@index([onboardingId])
+}
+
+/**
+ * Sequência anual do número do contrato, por tenant (RF-9 / RF-35).
+ * Incrementada numa transação para garantir unicidade.
+ */
+model ContratoSequencia {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ano      Int
+  contador Int    @default(0)
+
+  @@unique([tenantId, ano])
+}
+
+/**
+ * Storage v1 de arquivos (PDFs do contrato), guardado no banco (§9, RF-36/37).
+ * Atrás da interface de storage em lib/storage.ts — trocar por Google Drive
+ * depois é só mudar a implementação.
+ */
+model StoredFile {
+  key         String   @id // chave opaca (ex.: onboarding/<id>/contrato.pdf)
+  tenantId    String
+  contentType String   @default("application/pdf")
+  bytes       Bytes
+  criadoEm    DateTime @default(now())
+
+  @@index([tenantId])
 }
