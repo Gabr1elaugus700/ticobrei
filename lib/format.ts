@@ -22,6 +22,30 @@ export function parseDataOmie(data: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Converte "yyyy-mm-dd" (input date) em "dd/mm/aaaa" (formato da Omie), ou null. */
+export function dateInputParaOmie(v: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const [, yyyy, mm, dd] = m;
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+/** Converte "dd/mm/aaaa" (Omie) em "yyyy-mm-dd" (input date), ou null. */
+export function omieParaDateInput(v: string | null | undefined): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((v ?? "").trim());
+  if (!m) return null;
+  const [, dd, mm, yyyy] = m;
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/** Data de hoje em "yyyy-mm-dd", no fuso de São Paulo (independe do TZ do servidor). */
+export function hojeInput(): string {
+  // "en-CA" formata como yyyy-mm-dd
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
+}
+
 /** Dias até o vencimento a partir de hoje (negativo = vencido), ou null. */
 export function diasAteVencer(venc: string): number | null {
   const d = parseDataOmie(venc);
