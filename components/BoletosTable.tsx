@@ -4,22 +4,19 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { GrupoTipo, TituloRow } from "@/lib/boletos";
 import {
+  SITUACOES,
+  filtrosParaQuery,
+  type FiltrosTitulos,
+  type SituacaoFiltro,
+} from "@/lib/filtros";
+import {
   formatBRL,
-  parseDataOmie,
   diasAteVencer,
   situacaoVenc,
+  hojeInput,
   type SituacaoTone,
 } from "@/lib/format";
 import { criarLote } from "@/app/actions/lotes";
-
-type FiltroTipo = "todos" | "boleto" | "pix";
-
-function inputToDate(v: string): Date | null {
-  if (!v) return null;
-  const [y, m, d] = v.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d);
-}
 
 const BADGE: Record<GrupoTipo, string> = {
   boleto: "bg-brand-soft text-brand-strong",
@@ -36,36 +33,38 @@ const PILL: Record<SituacaoTone, { wrap: string; dot: string; txt: string }> = {
 const campo =
   "rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
 
-export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string | null }) {
+export function BoletosTable({
+  rows,
+  erro,
+  filtros,
+}: {
+  rows: TituloRow[];
+  erro: string | null;
+  filtros: FiltrosTitulos;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isCreating, startCreating] = useTransition();
 
+  // Busca por cliente é conveniência client-side; situação e data de
+  // faturamento são recortadas no servidor (via URL), não aqui.
   const [q, setQ] = useState("");
-  const [tipo, setTipo] = useState<FiltroTipo>("todos");
-  const [de, setDe] = useState("");
-  const [ate, setAte] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
+
+  function navegar(next: Partial<FiltrosTitulos>) {
+    const novo: FiltrosTitulos = { ...filtros, ...next };
+    startTransition(() => {
+      router.push(`/?${filtrosParaQuery(novo)}`);
+    });
+  }
 
   const filtradas = useMemo(() => {
     const termo = q.trim().toLowerCase();
-    const dDe = inputToDate(de);
-    const dAte = inputToDate(ate);
-    return rows.filter((r) => {
-      if (tipo !== "todos" && r.grupo !== tipo) return false;
-      if (termo) {
-        const alvo = `${r.clienteNome} ${r.codCliente}`.toLowerCase();
-        if (!alvo.includes(termo)) return false;
-      }
-      if (dDe || dAte) {
-        const venc = parseDataOmie(r.vencimento);
-        if (!venc) return false;
-        if (dDe && venc < dDe) return false;
-        if (dAte && venc > dAte) return false;
-      }
-      return true;
-    });
-  }, [rows, q, tipo, de, ate]);
+    if (!termo) return rows;
+    return rows.filter((r) =>
+      `${r.clienteNome} ${r.codCliente}`.toLowerCase().includes(termo)
+    );
+  }, [rows, q]);
 
   const selecionadas = filtradas.filter((r) => sel.has(r.codLancamento));
   const totalSel = selecionadas.reduce((s, r) => s + r.valor, 0);
@@ -91,11 +90,15 @@ export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string |
     });
   }
 
+  const hoje = hojeInput();
+  const ehPadrao =
+    filtros.situacao === "AVENCER" &&
+    filtros.registroDe === hoje &&
+    filtros.registroAte === hoje;
+
   function limpar() {
     setQ("");
-    setTipo("todos");
-    setDe("");
-    setAte("");
+    startTransition(() => router.push("/"));
   }
 
   if (erro) {
@@ -116,17 +119,20 @@ export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string |
     );
   }
 
-  const chip = (valor: FiltroTipo, label: string) => (
+  const chipSituacao = (valor: SituacaoFiltro, label: string) => (
     <button
       type="button"
-      onClick={() => setTipo(valor)}
+      onClick={() => navegar({ situacao: valor })}
       className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition ${
-        tipo === valor ? "bg-ink text-white" : "text-muted hover:text-ink"
+        filtros.situacao === valor ? "bg-ink text-white" : "text-muted hover:text-ink"
       }`}
     >
       {label}
     </button>
   );
+
+  const rotuloSituacao =
+    SITUACOES.find((s) => s.valor === filtros.situacao)?.label.toLowerCase() ?? "";
 
   return (
     <div className="space-y-4">
@@ -146,18 +152,31 @@ export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string |
         </div>
 
         <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1 shadow-sm">
-          {chip("todos", "Todos")}
-          {chip("boleto", "Boleto")}
-          {chip("pix", "PIX")}
+          {SITUACOES.map((s) => (
+            <span key={s.valor}>{chipSituacao(s.valor, s.label)}</span>
+          ))}
         </div>
 
         <div className="flex items-center gap-1.5">
-          <input type="date" value={de} onChange={(e) => setDe(e.target.value)} aria-label="Vence de" className={`${campo} tnum`} />
+          <span className="text-[13px] text-muted">Faturado</span>
+          <input
+            type="date"
+            value={filtros.registroDe ?? ""}
+            onChange={(e) => navegar({ registroDe: e.target.value || null })}
+            aria-label="Faturado de"
+            className={`${campo} tnum`}
+          />
           <span className="text-sm text-muted">até</span>
-          <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} aria-label="Vence até" className={`${campo} tnum`} />
+          <input
+            type="date"
+            value={filtros.registroAte ?? ""}
+            onChange={(e) => navegar({ registroAte: e.target.value || null })}
+            aria-label="Faturado até"
+            className={`${campo} tnum`}
+          />
         </div>
 
-        {(q || tipo !== "todos" || de || ate) && (
+        {(!ehPadrao || q) && (
           <button type="button" onClick={limpar} className="text-[13px] font-medium text-muted underline-offset-2 hover:text-ink hover:underline">
             Limpar
           </button>
@@ -258,8 +277,8 @@ export function BoletosTable({ rows, erro }: { rows: TituloRow[]; erro: string |
                 <tr>
                   <td colSpan={6} className="px-4 py-14 text-center text-muted">
                     {rows.length === 0
-                      ? "Nenhum título a vencer encontrado."
-                      : "Nenhum título bate com os filtros."}
+                      ? `Nenhum título ${rotuloSituacao} faturado neste período.`
+                      : "Nenhum título bate com a busca."}
                   </td>
                 </tr>
               )}
