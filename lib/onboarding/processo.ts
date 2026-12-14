@@ -298,6 +298,28 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
     console.warn(`[onboarding] ativarContrato tolerado na retomada: ${e.message}`);
   }
 
+  // Omie concluída (cliente + contrato criados e ativados): checkpoint
+  // retomável antes da finalização — spec §4: assinado → omie_ok → concluido.
+  await prisma.onboarding.update({
+    where: { id: onb.id },
+    data: { status: EST.omieOk, erroMsg: null },
+  });
+  await logEventoOnboarding(
+    onb.id,
+    EST.omieOk,
+    "Cliente e contrato de serviço criados e ativados na Omie."
+  );
+}
+
+// ---- Passo 4: finalizar (omie_ok → concluido) -----------------------------
+
+/**
+ * Fecha o onboarding depois que a Omie confirmou (spec §4). Passo próprio e
+ * retomável: se o processo cair entre `omie_ok` e `concluido`, a retomada
+ * finaliza sem repetir nenhuma chamada externa. Em v1 não há trabalho extra
+ * aqui (anexar o PDF de volta na Omie está fora de escopo).
+ */
+async function finalizarOnboarding(onb: Onboarding): Promise<void> {
   await prisma.onboarding.update({
     where: { id: onb.id },
     data: { status: EST.concluido, erroMsg: null },
@@ -348,14 +370,26 @@ export async function avancarOnboarding(id: string): Promise<void> {
     return;
   }
 
-  // Passo 3 — pós-assinatura (Omie).
+  // Passo 3 — pós-assinatura (Omie) → omie_ok.
   if (onb.status === EST.assinado || onb.status === EST.erroOmie) {
     try {
       await processarPosAssinatura(onb);
     } catch (e) {
       await marcarErro(id, PASSO.omie, e);
+      return;
     }
-    return;
+    const recarregado = await prisma.onboarding.findUnique({
+      where: { id },
+      include: { tenant: true },
+    });
+    if (!recarregado) return;
+    onb = recarregado;
+  }
+
+  // Passo 4 — finalizar (omie_ok → concluido), encadeado após o passo 3 e
+  // também alcançável sozinho numa retomada que caiu nesse checkpoint.
+  if (onb.status === EST.omieOk) {
+    await finalizarOnboarding(onb);
   }
 
   // aguardando_assinatura | concluido | erro_assinatura: nada a fazer aqui.

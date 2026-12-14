@@ -66,7 +66,17 @@ export function parseHonorarios(valor: string): number {
 
 export const onboardingSchema = z.object({
   // Cliente
-  razao: z.string().trim().min(1, "Informe a razão social."),
+  razao: z
+    .string()
+    .trim()
+    .min(1, "Informe a razão social.")
+    // RF-28: a Omie rejeita razão social começando com "Cliente" (usa esse
+    // prefixo para clientes autogerados). Barra no submit em vez de falhar o
+    // passo Omie lá na frente (deixaria o onboarding em erro_omie).
+    .refine(
+      (v) => !/^cliente\b/i.test(v),
+      'A razão social não pode começar com "Cliente" (restrição da Omie).'
+    ),
   cnpj: z.string().refine((v) => validarCnpj(v), "CNPJ inválido."),
   rep: z.string().trim().min(1, "Informe o representante."),
   cpf: z.string().refine((v) => validarCpf(v), "CPF inválido."),

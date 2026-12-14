@@ -100,6 +100,20 @@ describe("onboardingSchema", () => {
     ).toBe(false);
   });
 
+  it("rejeita razão social começando com 'Cliente' (RF-28)", () => {
+    expect(
+      onboardingSchema.safeParse({ ...formOk, razao: "Cliente Especial Ltda" })
+        .success
+    ).toBe(false);
+    expect(
+      onboardingSchema.safeParse({ ...formOk, razao: "cliente" }).success
+    ).toBe(false);
+    // Não é falso-positivo: "Clientela" não começa com a palavra "Cliente".
+    expect(
+      onboardingSchema.safeParse({ ...formOk, razao: "Clientela Ltda" }).success
+    ).toBe(true);
+  });
+
   it("rejeita data fora do formato dd/mm/aaaa", () => {
     expect(
       onboardingSchema.safeParse({ ...formOk, dataAssinatura: "7 de dezembro" })

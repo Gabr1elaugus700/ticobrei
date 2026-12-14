@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { salvarConfig } from "@/app/actions/tenant";
+import { salvarConfig, registrarWebhookClicksign } from "@/app/actions/tenant";
 
 type TenantData = {
   nome: string;
@@ -64,9 +64,11 @@ function Section({
 export function ConfigForm({
   tenant,
   saved,
+  savedWebhook = false,
 }: {
   tenant: TenantData;
   saved: boolean;
+  savedWebhook?: boolean;
 }) {
   const [cor, setCor] = useState(tenant.corPrimaria || "#4B3BEB");
   const [dirty, setDirty] = useState(false);
@@ -91,7 +93,9 @@ export function ConfigForm({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="m5 13 4 4L19 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Configurações salvas.
+          {savedWebhook
+            ? "Webhook registrado na ClickSign e segredo salvo."
+            : "Configurações salvas."}
         </div>
       )}
 
@@ -251,6 +255,19 @@ export function ConfigForm({
               <span className="tnum">https://garbai.com.br/api/clicksign/webhook</span>.
               O segredo é o valor devolvido pela ClickSign ao cadastrar o webhook.
             </p>
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <button
+                type="submit"
+                formAction={registrarWebhookClicksign}
+                className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-canvas"
+              >
+                Registrar webhook na ClickSign
+              </button>
+              <span className="text-[12px] text-muted">
+                Cadastra o webhook na conta e preenche o segredo automaticamente.
+                Salve o token antes.
+              </span>
+            </div>
           </div>
         </Section>
 

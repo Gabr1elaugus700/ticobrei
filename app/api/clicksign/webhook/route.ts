@@ -44,11 +44,9 @@ export async function POST(req: Request): Promise<Response> {
   if (!secretEnc) {
     return new Response("webhook não configurado", { status: 400 });
   }
-  // 🔎 Confirmar o nome do header de assinatura no portal do ClickSign.
-  const assinatura =
-    req.headers.get("content-hmac") ??
-    req.headers.get("x-clicksign-signature") ??
-    req.headers.get("x-hub-signature-256");
+  // ClickSign assina com `Content-Hmac: sha256=<hex>` (HMAC-SHA256 do corpo
+  // cru) — doc oficial v3 "Segurança de webhooks". Header é case-insensitive.
+  const assinatura = req.headers.get("content-hmac");
   if (!verificarHmac(decrypt(secretEnc), raw, assinatura)) {
     return new Response("assinatura inválida", { status: 401 });
   }
