@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { digits } from "@/lib/format";
 
 /**
  * Cliente da API ClickSign v3 ("envelopes"), chamado só no servidor — o token
@@ -212,13 +213,9 @@ export function extrairEventoWebhook(payload: unknown): string | null {
 // Normalizadores.
 // ---------------------------------------------------------------------------
 
-export function soDigitos(s: string): string {
-  return (s ?? "").replace(/\D/g, "");
-}
-
 /** Telefone no formato que o ClickSign espera: DDD + número, só dígitos. */
 export function normalizarTelefone(ddd: string, numero: string): string {
-  return `${soDigitos(ddd)}${soDigitos(numero)}`;
+  return `${digits(ddd)}${digits(numero)}`;
 }
 
 // ---------------------------------------------------------------------------

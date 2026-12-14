@@ -1,13 +1,10 @@
 import { z } from "zod";
+import { digits } from "@/lib/format";
 
 /**
  * Validação e normalização do formulário de onboarding (RF-5/6/8/11).
  * Validadores puros (seams de teste) + schema zod do submit.
  */
-
-export function digits(s: string): string {
-  return (s ?? "").replace(/\D/g, "");
-}
 
 /** Valida CPF (tamanho + dígitos verificadores). */
 export function validarCpf(cpf: string): boolean {

@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { criarOnboarding } from "@/app/actions/onboarding";
+import { digits } from "@/lib/format";
 
 const field =
   "w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
@@ -92,7 +93,7 @@ export function OnboardingForm({ numeroSugerido }: { numeroSugerido: string }) {
   const [uf, setUf] = useState("");
 
   async function buscarCep(cepRaw: string) {
-    const cep = cepRaw.replace(/\D/g, "");
+    const cep = digits(cepRaw);
     if (cep.length !== 8) return;
     setCepLoading(true);
     try {
