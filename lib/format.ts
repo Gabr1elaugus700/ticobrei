@@ -1,3 +1,8 @@
+/** Só os dígitos de uma string (remove tudo que não for 0-9). */
+export function digits(s: string | null | undefined): string {
+  return (s ?? "").replace(/\D/g, "");
+}
+
 export function formatBRL(valor: number): string {
   return valor.toLocaleString("pt-BR", {
     style: "currency",

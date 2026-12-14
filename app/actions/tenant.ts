@@ -6,6 +6,22 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getTenantAtual } from "@/lib/tenant";
 import { encrypt } from "@/lib/crypto";
+import { normalizarAmbiente } from "@/lib/clicksign";
+
+/** Exige um admin do escritório (ou super-admin) e devolve o tenant atual. */
+async function exigirTenantAdmin() {
+  const session = await auth();
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  if (
+    !session?.user ||
+    (role !== "admin_escritorio" && role !== "super_admin")
+  ) {
+    throw new Error("Sem permissão para alterar as configurações.");
+  }
+  const tenant = await getTenantAtual();
+  if (!tenant) throw new Error("Sessão inválida.");
+  return tenant;
+}
 
 const schema = z.object({
   nome: z.string().min(1),
@@ -30,17 +46,7 @@ const schema = z.object({
 });
 
 export async function salvarConfig(formData: FormData): Promise<void> {
-  const session = await auth();
-  const role = (session?.user as { role?: string } | undefined)?.role;
-  if (
-    !session?.user ||
-    (role !== "admin_escritorio" && role !== "super_admin")
-  ) {
-    throw new Error("Sem permissão para alterar as configurações.");
-  }
-
-  const tenant = await getTenantAtual();
-  if (!tenant) throw new Error("Sessão inválida.");
+  const tenant = await exigirTenantAdmin();
 
   const raw = Object.fromEntries(formData.entries());
   const d = schema.parse(raw);
@@ -66,8 +72,7 @@ export async function salvarConfig(formData: FormData): Promise<void> {
   if (d.clicksignWebhookSecret?.trim())
     data.clicksignWebhookSecret = encrypt(d.clicksignWebhookSecret.trim());
   if (d.clicksignAmbiente)
-    data.clicksignAmbiente =
-      d.clicksignAmbiente === "producao" ? "producao" : "sandbox";
+    data.clicksignAmbiente = normalizarAmbiente(d.clicksignAmbiente);
 
   // Molde do contrato (não secreto): atualiza sempre (permite limpar).
   data.omieContratoCodServico = d.omieContratoCodServico?.trim() || null;

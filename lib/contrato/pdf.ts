@@ -16,34 +16,44 @@ export interface ContratoRenderer {
 }
 
 /**
- * Renderizador de produção: Chromium headless via puppeteer-core +
- * @sparticuz/chromium. Os especificadores ficam em variáveis `string` de
- * propósito, para que o TypeScript não tente resolver os módulos em tempo de
- * compilação.
+ * Corpo comum dos renderizadores: importa o puppeteer-core (especificador em
+ * variável `string` de propósito, para o TS não resolver o módulo em
+ * compilação), sobe o navegador com as opções dadas e imprime o HTML em A4.
+ */
+async function renderComPuppeteer(
+  html: string,
+  launchOpts: Record<string, unknown>
+): Promise<Buffer> {
+  const puppeteerMod: string = "puppeteer-core";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const puppeteer: any = (await import(puppeteerMod)).default;
+
+  const browser = await puppeteer.launch(launchOpts);
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0" });
+    const pdf = await page.pdf({ format: "A4", printBackground: true });
+    return Buffer.from(pdf);
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Renderizador de produção: Chromium headless empacotado (@sparticuz/chromium).
  */
 export const chromiumRenderer: ContratoRenderer = {
   async render(html: string): Promise<Buffer> {
     const chromiumMod: string = "@sparticuz/chromium";
-    const puppeteerMod: string = "puppeteer-core";
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chromium: any = (await import(chromiumMod)).default;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const puppeteer: any = (await import(puppeteerMod)).default;
 
-    const browser = await puppeteer.launch({
+    return renderComPuppeteer(html, {
       args: chromium.args,
       defaultViewport: chromium.defaultViewport,
       executablePath: await chromium.executablePath(),
       headless: true,
     });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: "networkidle0" });
-      const pdf = await page.pdf({ format: "A4", printBackground: true });
-      return Buffer.from(pdf);
-    } finally {
-      await browser.close();
-    }
   },
 };
 
@@ -99,23 +109,11 @@ export function acharChromeLocal(): string | undefined {
  */
 export const chromeLocalRenderer: ContratoRenderer = {
   async render(html: string): Promise<Buffer> {
-    const puppeteerMod: string = "puppeteer-core";
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const puppeteer: any = (await import(puppeteerMod)).default;
-
     const executablePath = acharChromeLocal();
-    const browser = await puppeteer.launch({
+    return renderComPuppeteer(html, {
       headless: true,
       ...(executablePath ? { executablePath } : { channel: "chrome" }),
     });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: "networkidle0" });
-      const pdf = await page.pdf({ format: "A4", printBackground: true });
-      return Buffer.from(pdf);
-    } finally {
-      await browser.close();
-    }
   },
 };
 

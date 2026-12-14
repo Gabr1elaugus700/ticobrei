@@ -25,6 +25,13 @@ import {
 import { montarHtmlContrato, type DadosContrato } from "../contrato/template";
 import { gerarPdfContrato } from "../contrato/pdf";
 import { storage, contratoKey, assinadoKey } from "../storage";
+import {
+  EST,
+  PASSO,
+  estadoErro,
+  ORFAOS_RETOMAVEIS,
+  type Passo,
+} from "./status";
 
 /**
  * Motor retomável do onboarding (spec §4). `avancarOnboarding` olha o status e
@@ -52,16 +59,17 @@ async function logEventoOnboarding(
 
 async function marcarErro(
   onboardingId: string,
-  passo: string,
+  passo: Passo,
   e: unknown
 ): Promise<void> {
   const msg = (e instanceof Error ? e.message : "Erro desconhecido").slice(0, 500);
+  const estado = estadoErro(passo);
   await prisma.onboarding.update({
     where: { id: onboardingId },
-    data: { status: `erro_${passo}`, erroMsg: msg },
+    data: { status: estado, erroMsg: msg },
   });
-  await logEventoOnboarding(onboardingId, `erro_${passo}`, msg);
-  console.error(`[onboarding] ${onboardingId} erro_${passo}: ${msg}`);
+  await logEventoOnboarding(onboardingId, estado, msg);
+  console.error(`[onboarding] ${onboardingId} ${estado}: ${msg}`);
 }
 
 /** Roda uma ação do ClickSign tolerando conflitos de reexecução (retomada). */
@@ -120,7 +128,7 @@ async function gerarContrato(onb: Onboarding): Promise<void> {
   }
   await prisma.onboarding.update({
     where: { id: onb.id },
-    data: { status: "contrato_gerado", erroMsg: null },
+    data: { status: EST.contratoGerado, erroMsg: null },
   });
 }
 
@@ -181,7 +189,7 @@ async function enviarParaClicksign(onb: OnbComTenant): Promise<void> {
 
   await prisma.onboarding.update({
     where: { id: onb.id },
-    data: { status: "aguardando_assinatura", erroMsg: null },
+    data: { status: EST.aguardandoAssinatura, erroMsg: null },
   });
   await logEventoOnboarding(
     onb.id,
@@ -292,9 +300,9 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
 
   await prisma.onboarding.update({
     where: { id: onb.id },
-    data: { status: "concluido", erroMsg: null },
+    data: { status: EST.concluido, erroMsg: null },
   });
-  await logEventoOnboarding(onb.id, "concluido", "Onboarding concluído.");
+  await logEventoOnboarding(onb.id, EST.concluido, "Onboarding concluído.");
 }
 
 // ---- Orquestração ---------------------------------------------------------
@@ -315,11 +323,11 @@ export async function avancarOnboarding(id: string): Promise<void> {
   }
 
   // Passo 1 — gerar o PDF.
-  if (onb.status === "rascunho" || onb.status === "erro_contrato") {
+  if (onb.status === EST.rascunho || onb.status === EST.erroContrato) {
     try {
       await gerarContrato(onb);
     } catch (e) {
-      await marcarErro(id, "contrato", e);
+      await marcarErro(id, PASSO.contrato, e);
       return;
     }
     const recarregado = await prisma.onboarding.findUnique({
@@ -331,21 +339,21 @@ export async function avancarOnboarding(id: string): Promise<void> {
   }
 
   // Passo 2 — ClickSign (depois aguarda o webhook).
-  if (onb.status === "contrato_gerado" || onb.status === "erro_clicksign") {
+  if (onb.status === EST.contratoGerado || onb.status === EST.erroClicksign) {
     try {
       await enviarParaClicksign(onb);
     } catch (e) {
-      await marcarErro(id, "clicksign", e);
+      await marcarErro(id, PASSO.clicksign, e);
     }
     return;
   }
 
   // Passo 3 — pós-assinatura (Omie).
-  if (onb.status === "assinado" || onb.status === "erro_omie") {
+  if (onb.status === EST.assinado || onb.status === EST.erroOmie) {
     try {
       await processarPosAssinatura(onb);
     } catch (e) {
-      await marcarErro(id, "omie", e);
+      await marcarErro(id, PASSO.omie, e);
     }
     return;
   }
@@ -360,7 +368,7 @@ export async function avancarOnboarding(id: string): Promise<void> {
  */
 export async function recuperarOnboardingsOrfaos(): Promise<void> {
   const presos = await prisma.onboarding.findMany({
-    where: { status: { in: ["rascunho", "contrato_gerado", "assinado"] } },
+    where: { status: { in: [...ORFAOS_RETOMAVEIS] } },
     select: { id: true },
   });
   if (presos.length === 0) return;

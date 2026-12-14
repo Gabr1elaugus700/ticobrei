@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { digits } from "@/lib/format";
 
 /**
  * Cliente da API ClickSign v3 ("envelopes"), chamado só no servidor — o token
@@ -10,6 +11,13 @@ import crypto from "crypto";
 export type ClicksignAmbiente = "sandbox" | "producao";
 
 export type ClicksignCreds = { token: string; ambiente: ClicksignAmbiente };
+
+/** Coerção do ambiente salvo (string livre) para o união tipado. */
+export function normalizarAmbiente(
+  v: string | null | undefined
+): ClicksignAmbiente {
+  return v === "producao" ? "producao" : "sandbox";
+}
 
 /** Host por ambiente (sandbox não tem validade jurídica). */
 export function clicksignHost(ambiente: ClicksignAmbiente): string {
@@ -158,8 +166,9 @@ export function webhookBody(endpoint: string): object {
 
 /**
  * Verifica a assinatura HMAC-SHA256 do webhook sobre o corpo **cru**.
- * O header costuma vir como `sha256=<hex>` (🔎 confirmar o nome do header no
- * portal). Comparação em tempo constante; nunca loga o segredo.
+ * ClickSign envia no header `Content-Hmac` o valor `sha256=<hex>` (doc oficial
+ * v3 "Segurança de webhooks"). Comparação em tempo constante; nunca loga o
+ * segredo.
  */
 export function verificarHmac(
   secret: string,
@@ -212,13 +221,9 @@ export function extrairEventoWebhook(payload: unknown): string | null {
 // Normalizadores.
 // ---------------------------------------------------------------------------
 
-export function soDigitos(s: string): string {
-  return (s ?? "").replace(/\D/g, "");
-}
-
 /** Telefone no formato que o ClickSign espera: DDD + número, só dígitos. */
 export function normalizarTelefone(ddd: string, numero: string): string {
-  return `${soDigitos(ddd)}${soDigitos(numero)}`;
+  return `${digits(ddd)}${digits(numero)}`;
 }
 
 // ---------------------------------------------------------------------------

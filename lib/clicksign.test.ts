@@ -13,7 +13,6 @@ import {
   notificacaoBody,
   webhookBody,
   verificarHmac,
-  soDigitos,
   normalizarTelefone,
 } from "@/lib/clicksign";
 
@@ -181,10 +180,6 @@ describe("extração do webhook", () => {
 });
 
 describe("normalizadores", () => {
-  it("soDigitos remove tudo que não é dígito", () => {
-    expect(soDigitos("(44) 99999-0000")).toBe("44999990000");
-  });
-
   it("normalizarTelefone junta DDD + número só com dígitos", () => {
     expect(normalizarTelefone("44", "99999-0000")).toBe("44999990000");
   });

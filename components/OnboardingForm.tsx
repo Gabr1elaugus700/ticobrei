@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { criarOnboarding } from "@/app/actions/onboarding";
+import { digits } from "@/lib/format";
 
 const field =
   "w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/12";
@@ -92,7 +93,7 @@ export function OnboardingForm({ numeroSugerido }: { numeroSugerido: string }) {
   const [uf, setUf] = useState("");
 
   async function buscarCep(cepRaw: string) {
-    const cep = cepRaw.replace(/\D/g, "");
+    const cep = digits(cepRaw);
     if (cep.length !== 8) return;
     setCepLoading(true);
     try {
@@ -121,39 +122,39 @@ export function OnboardingForm({ numeroSugerido }: { numeroSugerido: string }) {
     e.preventDefault();
     setErro(null);
     const fd = new FormData(formRef.current!);
-    const g = (k: string) => (fd.get(k)?.toString() ?? "").trim();
+    const valorDe = (k: string) => (fd.get(k)?.toString() ?? "").trim();
 
     const troca: Record<string, string> = {};
     if (trocaAberto) {
       for (const c of TROCA_CAMPOS) {
-        const v = g(c.name);
+        const v = valorDe(c.name);
         if (v) troca[c.name] = v;
       }
     }
 
     const payload = {
-      razao: g("razao"),
-      cnpj: g("cnpj"),
-      rep: g("rep"),
-      cpf: g("cpf"),
-      nacionalidade: g("nacionalidade"),
-      profissao: g("profissao"),
-      enderecoRep: g("enderecoRep"),
-      email: g("email"),
-      telefone: g("telefone"),
-      cep: g("cep"),
-      logradouro: g("logradouro"),
-      numeroEnd: g("numeroEnd"),
-      complemento: g("complemento"),
-      bairro: g("bairro"),
-      cidade: g("cidade"),
-      uf: g("uf"),
-      numero: g("numero"),
-      numeroSugerido: g("numeroSugerido"),
-      honorarios: g("honorarios"),
-      diaVencimento: g("diaVencimento"),
-      local: g("local"),
-      data: g("data"),
+      razao: valorDe("razao"),
+      cnpj: valorDe("cnpj"),
+      rep: valorDe("rep"),
+      cpf: valorDe("cpf"),
+      nacionalidade: valorDe("nacionalidade"),
+      profissao: valorDe("profissao"),
+      enderecoRep: valorDe("enderecoRep"),
+      email: valorDe("email"),
+      telefone: valorDe("telefone"),
+      cep: valorDe("cep"),
+      logradouro: valorDe("logradouro"),
+      numeroEnd: valorDe("numeroEnd"),
+      complemento: valorDe("complemento"),
+      bairro: valorDe("bairro"),
+      cidade: valorDe("cidade"),
+      uf: valorDe("uf"),
+      numero: valorDe("numero"),
+      numeroSugerido: valorDe("numeroSugerido"),
+      honorarios: valorDe("honorarios"),
+      diaVencimento: valorDe("diaVencimento"),
+      local: valorDe("local"),
+      dataAssinatura: valorDe("dataAssinatura"),
       trocaEscritorio: Object.keys(troca).length ? troca : undefined,
     };
 
@@ -311,7 +312,7 @@ export function OnboardingForm({ numeroSugerido }: { numeroSugerido: string }) {
             />
             <Campo name="local" rotulo="Local da assinatura" placeholder="Maringá/PR" required />
             <Campo
-              name="data"
+              name="dataAssinatura"
               rotulo="Data"
               placeholder="07/12/2026"
               dica="dd/mm/aaaa"
