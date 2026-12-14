@@ -69,6 +69,11 @@ export default async function ConfigPage({
               whatsappAdmin: tenant.whatsappAdmin ?? "",
               corPrimaria: tenant.corPrimaria,
               mensagemTemplate: tenant.mensagemTemplate,
+              clicksignAmbiente: tenant.clicksignAmbiente,
+              omieContratoCodServico: tenant.omieContratoCodServico ?? "",
+              omieContratoContaCorrente: tenant.omieContratoContaCorrente ?? "",
+              omieContratoCategoria: tenant.omieContratoCategoria ?? "",
+              omieContratoTipoVencimento: tenant.omieContratoTipoVencimento ?? "",
             }}
           />
         )}
