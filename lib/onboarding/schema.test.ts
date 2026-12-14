@@ -76,7 +76,7 @@ const formOk = {
   honorarios: "R$ 280,00",
   diaVencimento: "20",
   local: "Maringá/PR",
-  data: "07/12/2026",
+  dataAssinatura: "07/12/2026",
 };
 
 describe("onboardingSchema", () => {
@@ -102,10 +102,12 @@ describe("onboardingSchema", () => {
 
   it("rejeita data fora do formato dd/mm/aaaa", () => {
     expect(
-      onboardingSchema.safeParse({ ...formOk, data: "7 de dezembro" }).success
+      onboardingSchema.safeParse({ ...formOk, dataAssinatura: "7 de dezembro" })
+        .success
     ).toBe(false);
     expect(
-      onboardingSchema.safeParse({ ...formOk, data: "2026-12-07" }).success
+      onboardingSchema.safeParse({ ...formOk, dataAssinatura: "2026-12-07" })
+        .success
     ).toBe(false);
   });
 });

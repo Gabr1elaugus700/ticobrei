@@ -12,6 +12,7 @@ import {
 } from "@/lib/onboarding/schema";
 import { proximoNumeroContrato } from "@/lib/contrato/numero";
 import { enfileirarOnboarding } from "@/lib/queue";
+import { EST, ehErro } from "@/lib/onboarding/status";
 
 /**
  * Cria um onboarding a partir do formulário do portal e dispara o fluxo
@@ -41,7 +42,7 @@ export async function criarOnboarding(raw: unknown): Promise<void> {
       data: {
         tenantId: tenant.id,
         criadoPorId: userId,
-        status: "rascunho",
+        status: EST.rascunho,
         razao: n.razao,
         cnpj: n.cnpj,
         rep: n.rep,
@@ -63,7 +64,7 @@ export async function criarOnboarding(raw: unknown): Promise<void> {
         honorarios: n.honorarios,
         diaVencimento: n.diaVencimento,
         local: n.local,
-        dataAssinatura: n.data,
+        dataAssinatura: n.dataAssinatura,
         trocaEscritorio:
           n.trocaEscritorio === null
             ? Prisma.DbNull
@@ -96,7 +97,7 @@ export async function retomarOnboarding(id: string): Promise<void> {
   if (!onb || onb.tenantId !== tenant.id) {
     throw new Error("Onboarding não encontrado.");
   }
-  if (!onb.status.startsWith("erro_")) {
+  if (!ehErro(onb.status)) {
     throw new Error("Só é possível retomar um onboarding com erro.");
   }
 
@@ -121,7 +122,7 @@ export async function reenviarAssinatura(id: string): Promise<void> {
   await prisma.onboarding.update({
     where: { id },
     data: {
-      status: "contrato_gerado",
+      status: EST.contratoGerado,
       clicksignEnvelopeId: null,
       clicksignDocumentId: null,
       clicksignSignerId: null,

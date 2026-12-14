@@ -7,7 +7,13 @@ import { AppHeader } from "@/components/AppHeader";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatBRL } from "@/lib/format";
 import { storage } from "@/lib/storage";
-import { statusOnboarding, TONE_CLS } from "@/lib/onboarding/status";
+import {
+  statusOnboarding,
+  TONE_CLS,
+  EM_ANDAMENTO,
+  EST,
+  ehErro,
+} from "@/lib/onboarding/status";
 import { retomarOnboarding, reenviarAssinatura } from "@/app/actions/onboarding";
 
 export const dynamic = "force-dynamic";
@@ -22,13 +28,6 @@ function dataHora(d: Date): string {
     second: "2-digit",
   }).format(d);
 }
-
-const EM_ANDAMENTO = new Set([
-  "rascunho",
-  "contrato_gerado",
-  "aguardando_assinatura",
-  "assinado",
-]);
 
 export default async function OnboardingDetailPage({
   params,
@@ -51,8 +50,8 @@ export default async function OnboardingDetailPage({
   if (!onb || onb.tenantId !== tenant.id) notFound();
 
   const st = statusOnboarding(onb.status);
-  const emErro = onb.status.startsWith("erro_");
-  const ehRecusa = onb.status === "erro_assinatura";
+  const emErro = ehErro(onb.status);
+  const ehRecusa = onb.status === EST.erroAssinatura;
 
   // Server actions ligadas ao id.
   async function retomar() {
@@ -174,9 +173,9 @@ export default async function OnboardingDetailPage({
                   <li key={ev.id} className="flex items-start gap-3 px-5 py-3 text-[13px]">
                     <span
                       className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                        ev.tipo.startsWith("erro_")
+                        ehErro(ev.tipo)
                           ? "bg-overdue"
-                          : ev.tipo === "concluido"
+                          : ev.tipo === EST.concluido
                             ? "bg-received"
                             : "bg-brand"
                       }`}

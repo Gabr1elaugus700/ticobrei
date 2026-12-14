@@ -12,6 +12,13 @@ export type ClicksignAmbiente = "sandbox" | "producao";
 
 export type ClicksignCreds = { token: string; ambiente: ClicksignAmbiente };
 
+/** Coerção do ambiente salvo (string livre) para o união tipado. */
+export function normalizarAmbiente(
+  v: string | null | undefined
+): ClicksignAmbiente {
+  return v === "producao" ? "producao" : "sandbox";
+}
+
 /** Host por ambiente (sandbox não tem validade jurídica). */
 export function clicksignHost(ambiente: ClicksignAmbiente): string {
   return ambiente === "producao"
@@ -159,8 +166,9 @@ export function webhookBody(endpoint: string): object {
 
 /**
  * Verifica a assinatura HMAC-SHA256 do webhook sobre o corpo **cru**.
- * O header costuma vir como `sha256=<hex>` (🔎 confirmar o nome do header no
- * portal). Comparação em tempo constante; nunca loga o segredo.
+ * ClickSign envia no header `Content-Hmac` o valor `sha256=<hex>` (doc oficial
+ * v3 "Segurança de webhooks"). Comparação em tempo constante; nunca loga o
+ * segredo.
  */
 export function verificarHmac(
   secret: string,
