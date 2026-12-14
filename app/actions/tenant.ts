@@ -6,7 +6,8 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getTenantAtual } from "@/lib/tenant";
 import { encrypt } from "@/lib/crypto";
-import { normalizarAmbiente } from "@/lib/clicksign";
+import { credenciaisClicksign } from "@/lib/creds";
+import { criarWebhook, normalizarAmbiente } from "@/lib/clicksign";
 
 /** Exige um admin do escritório (ou super-admin) e devolve o tenant atual. */
 async function exigirTenantAdmin() {
@@ -83,4 +84,36 @@ export async function salvarConfig(formData: FormData): Promise<void> {
   await prisma.tenant.update({ where: { id: tenant.id }, data });
 
   redirect("/config?ok=1");
+}
+
+/**
+ * RF-25: registra 1 webhook na conta ClickSign do tenant apontando para a rota
+ * pública do portal e guarda o secret HMAC devolvido (cifrado). Dispensa colar
+ * o segredo à mão. Requer o token ClickSign já salvo; a URL pública vem de
+ * AUTH_URL (fallback para o domínio da spec, útil no go-live). Para sandbox/
+ * ngrok (RNF-5), ajuste AUTH_URL antes de registrar.
+ */
+export async function registrarWebhookClicksign(): Promise<void> {
+  const tenant = await exigirTenantAdmin();
+
+  const creds = credenciaisClicksign(tenant);
+  const base = (process.env.AUTH_URL ?? "https://garbai.com.br").replace(
+    /\/+$/,
+    ""
+  );
+  const endpoint = `${base}/api/clicksign/webhook`;
+
+  const { secret } = await criarWebhook(creds, endpoint);
+  if (!secret) {
+    throw new Error(
+      "A ClickSign não devolveu o segredo do webhook. Confira o token e o ambiente."
+    );
+  }
+
+  await prisma.tenant.update({
+    where: { id: tenant.id },
+    data: { clicksignWebhookSecret: encrypt(secret) },
+  });
+
+  redirect("/config?ok=webhook");
 }
