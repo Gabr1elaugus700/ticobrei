@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { digits } from "@/lib/format";
+import { digits, formatarCpf } from "@/lib/format";
 
 /**
  * Cliente da API ClickSign v3 ("envelopes"), chamado só no servidor — o token
@@ -83,7 +83,7 @@ export function signerBody(args: {
   nome: string;
   email: string;
   telefone: string; // DDD + número, só dígitos
-  cpf: string; // só dígitos
+  cpf: string; // só dígitos — mascarado para a ClickSign (000.000.000-00)
 }): object {
   return {
     data: {
@@ -93,7 +93,7 @@ export function signerBody(args: {
         email: args.email,
         phone_number: args.telefone,
         has_documentation: true,
-        documentation: args.cpf,
+        documentation: formatarCpf(args.cpf),
         communicate_events: {
           signature_request: "whatsapp",
           document_signed: "whatsapp",
