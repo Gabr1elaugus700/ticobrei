@@ -1,4 +1,5 @@
 import { valorPorExtenso } from "./extenso";
+import { digits } from "@/lib/format";
 
 /**
  * Template HTML do contrato de prestação de serviços (modelo 2026), para
@@ -38,17 +39,17 @@ function esc(s: string): string {
 }
 
 export function maskCnpj(d: string): string {
-  const s = (d ?? "").replace(/\D/g, "").padStart(14, "0").slice(0, 14);
+  const s = digits(d).padStart(14, "0").slice(0, 14);
   return `${s.slice(0, 2)}.${s.slice(2, 5)}.${s.slice(5, 8)}/${s.slice(8, 12)}-${s.slice(12)}`;
 }
 
 export function maskCpf(d: string): string {
-  const s = (d ?? "").replace(/\D/g, "").padStart(11, "0").slice(0, 11);
+  const s = digits(d).padStart(11, "0").slice(0, 11);
   return `${s.slice(0, 3)}.${s.slice(3, 6)}.${s.slice(6, 9)}-${s.slice(9)}`;
 }
 
 export function maskCep(d: string): string {
-  const s = (d ?? "").replace(/\D/g, "").padStart(8, "0").slice(0, 8);
+  const s = digits(d).padStart(8, "0").slice(0, 8);
   return `${s.slice(0, 5)}-${s.slice(5)}`;
 }
 

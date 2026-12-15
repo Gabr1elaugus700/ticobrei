@@ -1,6 +1,6 @@
 import { decrypt } from "./crypto";
 import type { OmieCreds } from "./omie";
-import { type ClicksignAmbiente, type ClicksignCreds } from "./clicksign";
+import { normalizarAmbiente, type ClicksignCreds } from "./clicksign";
 
 /**
  * Descriptografia das credenciais de um tenant.
@@ -46,12 +46,8 @@ export function credenciaisClicksign(t: TenantClicksign): ClicksignCreds {
   if (!t.clicksignToken) {
     throw new Error("ClickSign não configurado neste escritório.");
   }
-  const ambiente: ClicksignAmbiente =
-    t.clicksignAmbiente === "producao" ? "producao" : "sandbox";
-  return { token: decrypt(t.clicksignToken), ambiente };
-}
-
-/** Decifra o segredo HMAC do webhook ClickSign do tenant. */
-export function segredoWebhookClicksign(tokenCifrado: string): string {
-  return decrypt(tokenCifrado);
+  return {
+    token: decrypt(t.clicksignToken),
+    ambiente: normalizarAmbiente(t.clicksignAmbiente),
+  };
 }

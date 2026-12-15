@@ -13,7 +13,6 @@ import {
   notificacaoBody,
   webhookBody,
   verificarHmac,
-  soDigitos,
   normalizarTelefone,
 } from "@/lib/clicksign";
 
@@ -56,7 +55,7 @@ describe("documentBody", () => {
 });
 
 describe("signerBody", () => {
-  it("exige CPF e notifica por WhatsApp", () => {
+  it("exige CPF (com máscara) e notifica por WhatsApp", () => {
     const b = signerBody({
       nome: "João da Silva",
       email: "joao@acme.com",
@@ -68,7 +67,8 @@ describe("signerBody", () => {
     expect(a.email).toBe("joao@acme.com");
     expect(a.phone_number).toBe("44999990000");
     expect(a.has_documentation).toBe(true);
-    expect(a.documentation).toBe("12345678909");
+    // A ClickSign v3 exige o CPF mascarado (400 sem máscara).
+    expect(a.documentation).toBe("123.456.789-09");
     expect(a.communicate_events).toEqual({
       signature_request: "whatsapp",
       document_signed: "whatsapp",
@@ -181,10 +181,6 @@ describe("extração do webhook", () => {
 });
 
 describe("normalizadores", () => {
-  it("soDigitos remove tudo que não é dígito", () => {
-    expect(soDigitos("(44) 99999-0000")).toBe("44999990000");
-  });
-
   it("normalizarTelefone junta DDD + número só com dígitos", () => {
     expect(normalizarTelefone("44", "99999-0000")).toBe("44999990000");
   });

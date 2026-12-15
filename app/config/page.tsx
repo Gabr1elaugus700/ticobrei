@@ -61,7 +61,8 @@ export default async function ConfigPage({
           </div>
         ) : (
           <ConfigForm
-            saved={ok === "1"}
+            saved={ok === "1" || ok === "webhook"}
+            savedWebhook={ok === "webhook"}
             tenant={{
               nome: tenant.nome,
               evolutionBaseUrl: tenant.evolutionBaseUrl,

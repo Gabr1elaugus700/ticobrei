@@ -1,13 +1,10 @@
 import { z } from "zod";
+import { digits } from "@/lib/format";
 
 /**
  * Validação e normalização do formulário de onboarding (RF-5/6/8/11).
  * Validadores puros (seams de teste) + schema zod do submit.
  */
-
-export function digits(s: string): string {
-  return (s ?? "").replace(/\D/g, "");
-}
 
 /** Valida CPF (tamanho + dígitos verificadores). */
 export function validarCpf(cpf: string): boolean {
@@ -69,7 +66,17 @@ export function parseHonorarios(valor: string): number {
 
 export const onboardingSchema = z.object({
   // Cliente
-  razao: z.string().trim().min(1, "Informe a razão social."),
+  razao: z
+    .string()
+    .trim()
+    .min(1, "Informe a razão social.")
+    // RF-28: a Omie rejeita razão social começando com "Cliente" (usa esse
+    // prefixo para clientes autogerados). Barra no submit em vez de falhar o
+    // passo Omie lá na frente (deixaria o onboarding em erro_omie).
+    .refine(
+      (v) => !/^cliente\b/i.test(v),
+      'A razão social não pode começar com "Cliente" (restrição da Omie).'
+    ),
   cnpj: z.string().refine((v) => validarCnpj(v), "CNPJ inválido."),
   rep: z.string().trim().min(1, "Informe o representante."),
   cpf: z.string().refine((v) => validarCpf(v), "CPF inválido."),
@@ -101,7 +108,7 @@ export const onboardingSchema = z.object({
     .min(1, "Dia entre 1 e 31.")
     .max(31, "Dia entre 1 e 31."),
   local: z.string().trim().min(1, "Informe o local."),
-  data: z
+  dataAssinatura: z
     .string()
     .trim()
     .regex(/^\d{2}\/\d{2}\/\d{4}$/, "Data deve estar no formato dd/mm/aaaa."),
@@ -133,7 +140,7 @@ export type OnboardingNormalizado = {
   honorarios: number;
   diaVencimento: number;
   local: string;
-  data: string;
+  dataAssinatura: string;
   trocaEscritorio: Record<string, unknown> | null;
 };
 
@@ -162,7 +169,7 @@ export function normalizarOnboarding(d: OnboardingForm): OnboardingNormalizado {
     honorarios: parseHonorarios(d.honorarios),
     diaVencimento: d.diaVencimento,
     local: d.local,
-    data: d.data,
+    dataAssinatura: d.dataAssinatura,
     trocaEscritorio: d.trocaEscritorio ?? null,
   };
 }

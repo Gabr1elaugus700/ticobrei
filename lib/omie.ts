@@ -3,7 +3,7 @@
  * chegam ao browser). Espelha as chamadas que o fluxo n8n usa.
  */
 import type { FiltrosTitulos } from "@/lib/filtros";
-import { dateInputParaOmie } from "@/lib/format";
+import { dateInputParaOmie, digits } from "@/lib/format";
 
 const OMIE_BASE = "https://app.omie.com.br/api/v1";
 
@@ -199,8 +199,8 @@ export async function consultarCliente(
 
 /** Monta o número no formato da Evolution: 55 + DDD + número (só dígitos). */
 export function montarNumero(cliente: OmieCliente): string | null {
-  const ddd = (cliente.telefone1_ddd ?? "").replace(/\D/g, "");
-  const num = (cliente.telefone1_numero ?? "").replace(/\D/g, "");
+  const ddd = digits(cliente.telefone1_ddd);
+  const num = digits(cliente.telefone1_numero);
   if (!ddd || !num) return null;
   return `55${ddd}${num}`;
 }

@@ -6,6 +6,7 @@ import {
   extrairEventoWebhook,
 } from "@/lib/clicksign";
 import { enfileirarOnboarding } from "@/lib/queue";
+import { EST, JA_PROCESSADO } from "@/lib/onboarding/status";
 
 export const dynamic = "force-dynamic";
 
@@ -43,11 +44,9 @@ export async function POST(req: Request): Promise<Response> {
   if (!secretEnc) {
     return new Response("webhook não configurado", { status: 400 });
   }
-  // 🔎 Confirmar o nome do header de assinatura no portal do ClickSign.
-  const assinatura =
-    req.headers.get("content-hmac") ??
-    req.headers.get("x-clicksign-signature") ??
-    req.headers.get("x-hub-signature-256");
+  // ClickSign assina com `Content-Hmac: sha256=<hex>` (HMAC-SHA256 do corpo
+  // cru) — doc oficial v3 "Segurança de webhooks". Header é case-insensitive.
+  const assinatura = req.headers.get("content-hmac");
   if (!verificarHmac(decrypt(secretEnc), raw, assinatura)) {
     return new Response("assinatura inválida", { status: 401 });
   }
@@ -55,11 +54,11 @@ export async function POST(req: Request): Promise<Response> {
   const evento = extrairEventoWebhook(body);
 
   if (evento === "document_closed" || evento === "auto_close") {
-    // Só avança se ainda está esperando (idempotente contra reentregas).
-    if (onb.status !== "concluido" && onb.status !== "omie_ok") {
+    // Só avança se ainda não passou pela Omie (idempotente contra reentregas).
+    if (!JA_PROCESSADO.has(onb.status)) {
       await prisma.onboarding.update({
         where: { id: onb.id },
-        data: { status: "assinado", erroMsg: null },
+        data: { status: EST.assinado, erroMsg: null },
       });
       await prisma.onboardingEvent.create({
         data: {
@@ -73,7 +72,7 @@ export async function POST(req: Request): Promise<Response> {
   } else if (evento === "refusal") {
     await prisma.onboarding.update({
       where: { id: onb.id },
-      data: { status: "erro_assinatura", erroMsg: "Assinatura recusada pelo cliente." },
+      data: { status: EST.erroAssinatura, erroMsg: "Assinatura recusada pelo cliente." },
     });
     await prisma.onboardingEvent.create({
       data: {

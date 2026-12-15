@@ -1,3 +1,20 @@
+/** Só os dígitos de uma string (remove tudo que não for 0-9). */
+export function digits(s: string | null | undefined): string {
+  return (s ?? "").replace(/\D/g, "");
+}
+
+/**
+ * CPF com máscara (`000.000.000-00`) a partir dos dígitos. A ClickSign v3
+ * rejeita o CPF cru no campo `documentation` do signatário (HTTP 400), exigindo
+ * a máscara — ao contrário do que o exemplo da doc sugere. Se não vierem 11
+ * dígitos, devolve só os dígitos (deixa a validação da API acusar).
+ */
+export function formatarCpf(cpf: string | null | undefined): string {
+  const c = digits(cpf);
+  if (c.length !== 11) return c;
+  return `${c.slice(0, 3)}.${c.slice(3, 6)}.${c.slice(6, 9)}-${c.slice(9)}`;
+}
+
 export function formatBRL(valor: number): string {
   return valor.toLocaleString("pt-BR", {
     style: "currency",

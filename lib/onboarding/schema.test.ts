@@ -76,7 +76,7 @@ const formOk = {
   honorarios: "R$ 280,00",
   diaVencimento: "20",
   local: "Maringá/PR",
-  data: "07/12/2026",
+  dataAssinatura: "07/12/2026",
 };
 
 describe("onboardingSchema", () => {
@@ -100,12 +100,28 @@ describe("onboardingSchema", () => {
     ).toBe(false);
   });
 
-  it("rejeita data fora do formato dd/mm/aaaa", () => {
+  it("rejeita razão social começando com 'Cliente' (RF-28)", () => {
     expect(
-      onboardingSchema.safeParse({ ...formOk, data: "7 de dezembro" }).success
+      onboardingSchema.safeParse({ ...formOk, razao: "Cliente Especial Ltda" })
+        .success
     ).toBe(false);
     expect(
-      onboardingSchema.safeParse({ ...formOk, data: "2026-12-07" }).success
+      onboardingSchema.safeParse({ ...formOk, razao: "cliente" }).success
+    ).toBe(false);
+    // Não é falso-positivo: "Clientela" não começa com a palavra "Cliente".
+    expect(
+      onboardingSchema.safeParse({ ...formOk, razao: "Clientela Ltda" }).success
+    ).toBe(true);
+  });
+
+  it("rejeita data fora do formato dd/mm/aaaa", () => {
+    expect(
+      onboardingSchema.safeParse({ ...formOk, dataAssinatura: "7 de dezembro" })
+        .success
+    ).toBe(false);
+    expect(
+      onboardingSchema.safeParse({ ...formOk, dataAssinatura: "2026-12-07" })
+        .success
     ).toBe(false);
   });
 });
