@@ -72,8 +72,22 @@ export async function salvarConfig(formData: FormData): Promise<void> {
     data.clicksignToken = encrypt(d.clicksignToken.trim());
   if (d.clicksignWebhookSecret?.trim())
     data.clicksignWebhookSecret = encrypt(d.clicksignWebhookSecret.trim());
-  if (d.clicksignAmbiente)
-    data.clicksignAmbiente = normalizarAmbiente(d.clicksignAmbiente);
+  if (d.clicksignAmbiente) {
+    const novo = normalizarAmbiente(d.clicksignAmbiente);
+    const trocou = novo !== normalizarAmbiente(tenant.clicksignAmbiente);
+    // Sandbox e produção têm hosts e access tokens distintos: trocar só o
+    // ambiente manteria o token do outro e daria 401. O webhook (e seu
+    // segredo HMAC) também é por conta/ambiente → precisa ser registrado de novo.
+    if (trocou && tenant.clicksignToken && !d.clicksignToken?.trim()) {
+      throw new Error(
+        "Ao trocar o ambiente da ClickSign, informe o access token do novo ambiente."
+      );
+    }
+    if (trocou && !d.clicksignWebhookSecret?.trim()) {
+      data.clicksignWebhookSecret = null;
+    }
+    data.clicksignAmbiente = novo;
+  }
 
   // Molde do contrato (não secreto): atualiza sempre (permite limpar).
   data.omieContratoCodServico = d.omieContratoCodServico?.trim() || null;
