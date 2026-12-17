@@ -254,6 +254,8 @@ export function ConfigForm({
               O webhook deve apontar para{" "}
               <span className="tnum">https://garbai.com.br/api/clicksign/webhook</span>.
               O segredo é o valor devolvido pela ClickSign ao cadastrar o webhook.
+              Sandbox e produção têm tokens diferentes: ao trocar o ambiente,
+              informe o token do novo ambiente e registre o webhook de novo.
             </p>
             <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
               <button
