@@ -32,6 +32,11 @@ model Tenant {
   // por ora, ativo só na Orien.
   controleLote Boolean @default(false)
 
+  // Lote do dia: recebe os avisos de faturamento da Omie por webhook. O token
+  // da URL não é guardado, só o hash (SHA-256).
+  loteDoDia            Boolean @default(false)
+  omieWebhookTokenHash String?
+
   // ClickSign (cifrado, AES-256-GCM) — assinatura eletrônica do contrato.
   clicksignToken         String? // access token da API v3 (cifrado)
   clicksignAmbiente      String  @default("sandbox") // sandbox | producao
@@ -51,6 +56,31 @@ model Tenant {
   batches     SendBatch[]
   onboardings Onboarding[]
   sequencias  ContratoSequencia[]
+  omieEventos OmieEvento[]
+
+  // Sem @unique: exigiria --accept-data-loss no db push, e o token é aleatório.
+  @@index([omieWebhookTokenHash])
+}
+
+/**
+ * Aviso recebido do webhook da Omie, gravado antes de qualquer processamento.
+ * `chave` torna a gravação idempotente: id da mensagem ou hash do corpo.
+ */
+model OmieEvento {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  chave      String
+  topico     String?
+  corpo      String? // corpo cru; contém dados de clientes
+  status     String   @default("pendente") // pendente | processado | ignorado | erro
+  motivo     String?
+  tentativas Int      @default(0)
+  proximaEm  DateTime @default(now()) // quando pode ser processado
+  recebidoEm DateTime @default(now())
+
+  @@unique([tenantId, chave])
+  @@index([status, proximaEm])
 }
 
 model User {

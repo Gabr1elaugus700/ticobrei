@@ -1,8 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { salvarConfig, registrarWebhookClicksign } from "@/app/actions/tenant";
+import {
+  salvarConfig,
+  registrarWebhookClicksign,
+  gerarUrlWebhookOmie,
+} from "@/app/actions/tenant";
 
 type TenantData = {
   nome: string;
@@ -11,6 +15,8 @@ type TenantData = {
   whatsappAdmin: string;
   corPrimaria: string;
   mensagemTemplate: string;
+  loteDoDia: boolean;
+  temWebhookOmie: boolean;
   clicksignAmbiente: string;
   omieContratoCodServico: string;
   omieContratoContaCorrente: string;
@@ -58,6 +64,75 @@ function Section({
         {children}
       </div>
     </section>
+  );
+}
+
+/** Gera a URL do webhook da Omie, exibida só nesta vez. */
+function WebhookOmie({ jaExiste }: { jaExiste: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [erro, setErro] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const existe = jaExiste || url != null;
+
+  function gerar() {
+    if (
+      existe &&
+      !window.confirm(
+        "A URL atual vai parar de funcionar. Será preciso cadastrar a nova na Omie. Continuar?"
+      )
+    ) {
+      return;
+    }
+    setErro(false);
+    startTransition(async () => {
+      try {
+        setUrl(await gerarUrlWebhookOmie());
+      } catch {
+        setErro(true);
+      }
+    });
+  }
+
+  return (
+    <div className="border-t border-line pt-4">
+      <button
+        type="button"
+        onClick={gerar}
+        disabled={pending}
+        className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:bg-canvas disabled:opacity-60"
+      >
+        {pending ? "Gerando…" : existe ? "Gerar nova URL" : "Gerar URL do webhook"}
+      </button>
+      {url ? (
+        <div className="mt-4">
+          <label className={label} htmlFor="urlWebhookOmie">
+            URL do webhook
+          </label>
+          <input
+            id="urlWebhookOmie"
+            readOnly
+            value={url}
+            onFocus={(e) => e.target.select()}
+            className={`${field} tnum`}
+          />
+          <p className={hint}>
+            Copie agora e cadastre na Omie. Por segurança, ela não será exibida
+            de novo.
+          </p>
+        </div>
+      ) : (
+        <p className={hint}>
+          {existe
+            ? "Já existe uma URL ativa. Gere outra só se precisar trocá-la."
+            : "Cadastre a URL gerada nos webhooks do aplicativo na Omie."}
+        </p>
+      )}
+      {erro && (
+        <p className="mt-1.5 text-[12px] font-medium text-overdue" role="alert">
+          Não foi possível gerar a URL. Tente de novo.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -146,6 +221,25 @@ export function ConfigForm({
                 className={field}
               />
             </div>
+          </div>
+        </Section>
+
+        {/* Lote do dia */}
+        <Section
+          title="Lote do dia"
+          desc="A Omie avisa o portal quando um título é faturado. Nesta fase, os avisos são apenas registrados: nenhum lote é montado e nada é enviado."
+        >
+          <div className="space-y-5">
+            <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
+              <input
+                type="checkbox"
+                name="loteDoDia"
+                defaultChecked={tenant.loteDoDia}
+                className="h-4 w-4 accent-brand"
+              />
+              Receber avisos de faturamento da Omie
+            </label>
+            <WebhookOmie jaExiste={tenant.temWebhookOmie} />
           </div>
         </Section>
 

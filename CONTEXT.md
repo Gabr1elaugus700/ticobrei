@@ -32,5 +32,20 @@ O envio da cobrança (boleto ou PIX) ao cliente pelo WhatsApp. Boleto e PIX são
 disparados da mesma forma; **só a mensagem difere** entre os dois tipos.
 
 ### Lote
-Conjunto de títulos que o operador seleciona e confirma para disparo em bloco
-(`SendBatch`). Passa por rascunho → enviando → concluído/interrompido.
+Conjunto de títulos para disparo em bloco (`SendBatch`). Passa por
+rascunho → enviando → concluído/interrompido. Quanto à origem, é **manual**
+(o operador seleciona os títulos) ou **do dia**.
+
+### Lote do dia
+Lote montado pelo portal com os títulos faturados em um mesmo dia, sejam um ou
+duzentos, à medida que a Omie avisa. Só recebe título **nunca enviado** e **não
+vencido**; os demais ficam no lote manual.
+
+O dia é o da **data de faturamento**, não o da chegada do aviso. Depois de
+disparado, o lote não recebe mais títulos: os que chegarem formam outro lote do
+mesmo dia. Título removido na revisão não volta a um lote do dia.
+
+### Revisão
+Conferência do lote em rascunho pelo operador antes de confirmar o disparo. Na
+Orien, o lote do dia **sempre** passa por revisão. Lote não revisado continua em
+rascunho, sem se misturar com o do dia seguinte.
