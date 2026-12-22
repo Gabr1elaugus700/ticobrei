@@ -70,6 +70,8 @@ export default async function ConfigPage({
               whatsappAdmin: tenant.whatsappAdmin ?? "",
               corPrimaria: tenant.corPrimaria,
               mensagemTemplate: tenant.mensagemTemplate,
+              loteDoDia: tenant.loteDoDia,
+              temWebhookOmie: tenant.omieWebhookTokenHash != null,
               clicksignAmbiente: tenant.clicksignAmbiente,
               omieContratoCodServico: tenant.omieContratoCodServico ?? "",
               omieContratoContaCorrente: tenant.omieContratoContaCorrente ?? "",

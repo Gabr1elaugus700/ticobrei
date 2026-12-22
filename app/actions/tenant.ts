@@ -8,6 +8,7 @@ import { getTenantAtual } from "@/lib/tenant";
 import { encrypt } from "@/lib/crypto";
 import { credenciaisClicksign } from "@/lib/creds";
 import { criarWebhook, normalizarAmbiente } from "@/lib/clicksign";
+import { gerarTokenWebhook, hashToken } from "@/lib/omie-webhook";
 
 /** Exige um admin do escritório (ou super-admin) e devolve o tenant atual. */
 async function exigirTenantAdmin() {
@@ -24,6 +25,11 @@ async function exigirTenantAdmin() {
   return tenant;
 }
 
+/** URL pública do portal, sem barra no fim. */
+function urlPublica(): string {
+  return (process.env.AUTH_URL ?? "https://garbai.com.br").replace(/\/+$/, "");
+}
+
 const schema = z.object({
   nome: z.string().min(1),
   evolutionBaseUrl: z.string().min(1),
@@ -34,6 +40,7 @@ const schema = z.object({
   // Segredos: só atualizam quando preenchidos.
   omieAppKey: z.string().optional(),
   omieAppSecret: z.string().optional(),
+  loteDoDia: z.string().optional(), // checkbox: ausente = desligado
   evolutionApiKey: z.string().optional(),
   // ClickSign (segredos cifrados + ambiente).
   clicksignToken: z.string().optional(),
@@ -59,6 +66,7 @@ export async function salvarConfig(formData: FormData): Promise<void> {
     mensagemTemplate: d.mensagemTemplate,
     corPrimaria: d.corPrimaria,
     whatsappAdmin: d.whatsappAdmin?.trim() || null,
+    loteDoDia: d.loteDoDia === "on",
   };
 
   if (d.omieAppKey?.trim()) data.omieAppKey = encrypt(d.omieAppKey.trim());
@@ -111,11 +119,7 @@ export async function registrarWebhookClicksign(): Promise<void> {
   const tenant = await exigirTenantAdmin();
 
   const creds = credenciaisClicksign(tenant);
-  const base = (process.env.AUTH_URL ?? "https://garbai.com.br").replace(
-    /\/+$/,
-    ""
-  );
-  const endpoint = `${base}/api/clicksign/webhook`;
+  const endpoint = `${urlPublica()}/api/clicksign/webhook`;
 
   const { secret } = await criarWebhook(creds, endpoint);
   if (!secret) {
@@ -130,4 +134,18 @@ export async function registrarWebhookClicksign(): Promise<void> {
   });
 
   redirect("/config?ok=webhook");
+}
+
+/**
+ * Gera a URL do webhook da Omie e devolve uma única vez: o banco guarda só o
+ * hash do token. Gerar de novo invalida a URL anterior.
+ */
+export async function gerarUrlWebhookOmie(): Promise<string> {
+  const tenant = await exigirTenantAdmin();
+  const token = gerarTokenWebhook();
+  await prisma.tenant.update({
+    where: { id: tenant.id },
+    data: { omieWebhookTokenHash: hashToken(token) },
+  });
+  return `${urlPublica()}/api/omie/webhook/${token}`;
 }
