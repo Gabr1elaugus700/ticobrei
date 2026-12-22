@@ -1,0 +1,76 @@
+# Produção na VPS, atrás do Traefik. Nenhuma porta é aberta no servidor.
+# Instruções no README, seção "Em produção (VPS)".
+name: ticobrei
+
+x-app: &app
+  image: ${IMAGEM:-gabgarb/ticobrei}:${VERSAO:?defina no .env}
+  init: true
+  env_file: .env
+  environment: &app-env
+    DATABASE_URL: postgresql://ticobrei:${POSTGRES_PASSWORD:?defina no .env}@db:5432/ticobrei?schema=public
+    AUTH_URL: https://${DOMINIO:?defina no .env}
+    # "Hoje" e os vencimentos usam o fuso do processo.
+    TZ: America/Sao_Paulo
+  logging: &logs
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ticobrei
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
+      POSTGRES_DB: ticobrei
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticobrei -d ticobrei"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logs
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ticobrei_default
+      traefik.http.routers.ticobrei.rule: Host(`${DOMINIO}`)
+      traefik.http.routers.ticobrei.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.ticobrei.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.services.ticobrei.loadbalancer.server.port: "3000"
+
+  # Envia WhatsApp de verdade. Só sobe com COMPOSE_PROFILES=worker no .env.
+  worker:
+    <<: *app
+    profiles: [worker]
+    restart: unless-stopped
+    command: ["node", "--import", "tsx", "worker/index.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Tarefa avulsa: docker compose -f docker-compose.prod.yml run --rm migrar
+  migrar:
+    <<: *app
+    profiles: [tarefas]
+    command: ["npx", "prisma", "db", "push", "--skip-generate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

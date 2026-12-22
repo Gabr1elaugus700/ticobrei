@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+.env*
+.agents
+.claude
+.scratch
+design
+docs
+*.log
+*.tsbuildinfo

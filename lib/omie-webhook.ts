@@ -1,12 +1,12 @@
 import crypto from "crypto";
 
-/** Tópicos da Omie que afetam o lote do dia. Os demais são ignorados. */
-export const TOPICOS_LOTE_DO_DIA: ReadonlySet<string> = new Set([
-  "Financas.ContaReceber.BoletoGerado",
-  "Financas.ContaReceber.Incluido",
-  "Financas.ContaReceber.BoletoCancelado",
-  "Financas.ContaReceber.Excluido",
-  "Financas.ContaReceber.BaixaRealizada",
+/** Tópicos da Omie que afetam o lote do dia, com o nome exibido na tela. Os demais são ignorados. */
+export const TOPICOS_LOTE_DO_DIA: ReadonlyMap<string, string> = new Map([
+  ["Financas.ContaReceber.BoletoGerado", "Boleto gerado"],
+  ["Financas.ContaReceber.Incluido", "Título incluído"],
+  ["Financas.ContaReceber.BoletoCancelado", "Boleto cancelado"],
+  ["Financas.ContaReceber.Excluido", "Título excluído"],
+  ["Financas.ContaReceber.BaixaRealizada", "Título pago"],
 ]);
 
 export type AvisoOmie = {

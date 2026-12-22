@@ -1,4 +1,5 @@
 import PgBoss from "pg-boss";
+import { log } from "./log";
 
 /**
  * Fila de envio em cima do Postgres (pg-boss).
@@ -16,7 +17,7 @@ export async function getBoss(): Promise<PgBoss> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não definida.");
   boss = new PgBoss({ connectionString });
-  boss.on("error", (err) => console.error("[pg-boss]", err));
+  boss.on("error", (err) => log.error({ err }, "erro na fila (pg-boss)"));
   await boss.start();
   return boss;
 }
