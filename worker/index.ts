@@ -1,11 +1,12 @@
 import "dotenv/config";
 import { getBoss, QUEUE_LOTE, QUEUE_ONBOARDING } from "../lib/queue";
+import { log } from "../lib/log";
 import { processarLote } from "../lib/envio";
 import { recuperarLotesOrfaos } from "../lib/recuperacao";
 import { avancarOnboarding, recuperarOnboardingsOrfaos } from "../lib/onboarding/processo";
 
 /**
- * Worker de envio. Roda como processo separado (PM2), ao lado do Next.
+ * Worker de envio. Roda como processo separado (outro container), ao lado do Next.
  * Consome a fila de lotes e processa cada um item a item (Omie -> Evolution),
  * com delay anti-bloqueio. A lógica fica em lib/envio.ts.
  */
@@ -17,15 +18,13 @@ async function main() {
   // Recupera lotes/onboardings deixados a meio por um processo que caiu:
   // reenfileira para continuar do ponto onde parou.
   await recuperarLotesOrfaos().catch((e) =>
-    console.error("[worker] recuperação de lotes falhou:", e)
+    log.error({ err: e }, "recuperação de lotes falhou")
   );
   await recuperarOnboardingsOrfaos().catch((e) =>
-    console.error("[worker] recuperação de onboardings falhou:", e)
+    log.error({ err: e }, "recuperação de onboardings falhou")
   );
 
-  console.log(
-    `[worker] online — ouvindo "${QUEUE_LOTE}" e "${QUEUE_ONBOARDING}"`
-  );
+  log.info({ filas: [QUEUE_LOTE, QUEUE_ONBOARDING] }, "worker online");
 
   // batchSize > 1: lotes de instâncias diferentes rodam em paralelo.
   // A serialização por instância Evolution é feita dentro de processarLote.
@@ -33,12 +32,12 @@ async function main() {
     await Promise.all(
       jobs.map(async (job) => {
         const { batchId } = job.data as { batchId: string };
-        console.log(`[worker] processando lote ${batchId}`);
+        log.info({ batchId }, "processando lote");
         try {
           await processarLote(batchId);
-          console.log(`[worker] lote ${batchId} finalizado`);
+          log.info({ batchId }, "lote finalizado");
         } catch (e) {
-          console.error(`[worker] lote ${batchId} falhou:`, e);
+          log.error({ err: e, batchId }, "lote falhou");
         }
       })
     );
@@ -50,12 +49,12 @@ async function main() {
     await Promise.all(
       jobs.map(async (job) => {
         const { onboardingId } = job.data as { onboardingId: string };
-        console.log(`[worker] avançando onboarding ${onboardingId}`);
+        log.info({ onboardingId }, "avançando onboarding");
         try {
           await avancarOnboarding(onboardingId);
-          console.log(`[worker] onboarding ${onboardingId} processado`);
+          log.info({ onboardingId }, "onboarding processado");
         } catch (e) {
-          console.error(`[worker] onboarding ${onboardingId} falhou:`, e);
+          log.error({ err: e, onboardingId }, "onboarding falhou");
         }
       })
     );
@@ -63,6 +62,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("[worker] erro fatal:", err);
+  log.fatal({ err }, "worker encerrado por erro");
   process.exit(1);
 });

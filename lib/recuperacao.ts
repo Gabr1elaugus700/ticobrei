@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { log } from "./log";
 import { enfileirarLote } from "./queue";
 
 /**
@@ -61,16 +62,14 @@ export async function recuperarLotesOrfaos(): Promise<void> {
 
   if (orfaos.length === 0) return;
 
-  console.log(`[recuperação] ${orfaos.length} lote(s) órfão(s) encontrado(s) — retomando`);
+  log.info({ total: orfaos.length }, "retomando lotes interrompidos");
   for (const lote of orfaos) {
     try {
       const incertos = await prepararRetomada(lote.id);
       await enfileirarLote(lote.id);
-      console.log(
-        `[recuperação] lote ${lote.id} reenfileirado (${incertos} item(ns) incerto(s))`
-      );
+      log.info({ batchId: lote.id, incertos }, "lote reenfileirado");
     } catch (e) {
-      console.error(`[recuperação] falha ao retomar lote ${lote.id}:`, e);
+      log.error({ err: e, batchId: lote.id }, "falha ao retomar lote");
     }
   }
 }

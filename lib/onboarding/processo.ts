@@ -1,5 +1,6 @@
 import type { Onboarding, Tenant } from "@prisma/client";
 import { prisma } from "../prisma";
+import { log } from "../log";
 import { enfileirarOnboarding } from "../queue";
 import { credenciaisOmie, credenciaisClicksign } from "../creds";
 import {
@@ -53,7 +54,7 @@ async function logEventoOnboarding(
       data: { onboardingId, tipo, mensagem: mensagem ?? null },
     });
   } catch (e) {
-    console.warn(`[onboarding] falha ao gravar evento ${tipo} de ${onboardingId}:`, e);
+    log.warn({ err: e, onboardingId, tipo }, "falha ao gravar evento do onboarding");
   }
 }
 
@@ -69,7 +70,7 @@ async function marcarErro(
     data: { status: estado, erroMsg: msg },
   });
   await logEventoOnboarding(onboardingId, estado, msg);
-  console.error(`[onboarding] ${onboardingId} ${estado}: ${msg}`);
+  log.error({ err: e, onboardingId, estado }, "passo do onboarding falhou");
 }
 
 /** Roda uma ação do ClickSign tolerando conflitos de reexecução (retomada). */
@@ -78,7 +79,7 @@ async function tolerante(acao: () => Promise<void>): Promise<void> {
     await acao();
   } catch (e) {
     if (e instanceof ClicksignError) {
-      console.warn(`[onboarding] passo ClickSign ignorado na retomada: ${e.message}`);
+      log.warn({ err: e }, "passo ClickSign ignorado na retomada");
       return;
     }
     throw e;
@@ -295,7 +296,10 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
     await ativarContrato(omie, nCodCtr);
   } catch (e) {
     if (!(e instanceof OmieError)) throw e;
-    console.warn(`[onboarding] ativarContrato tolerado na retomada: ${e.message}`);
+    log.warn(
+      { err: e, onboardingId: onb.id },
+      "ativarContrato tolerado na retomada"
+    );
   }
 
   // Omie concluída (cliente + contrato criados e ativados): checkpoint
@@ -340,7 +344,7 @@ export async function avancarOnboarding(id: string): Promise<void> {
     include: { tenant: true },
   });
   if (!onb) {
-    console.warn(`[onboarding] ${id} não encontrado`);
+    log.warn({ onboardingId: id }, "onboarding não encontrado");
     return;
   }
 
@@ -407,12 +411,12 @@ export async function recuperarOnboardingsOrfaos(): Promise<void> {
   });
   if (presos.length === 0) return;
 
-  console.log(`[recuperação] ${presos.length} onboarding(s) pendente(s) — retomando`);
+  log.info({ total: presos.length }, "retomando onboardings pendentes");
   for (const o of presos) {
     try {
       await enfileirarOnboarding(o.id);
     } catch (e) {
-      console.error(`[recuperação] falha ao reenfileirar onboarding ${o.id}:`, e);
+      log.error({ err: e, onboardingId: o.id }, "falha ao reenfileirar onboarding");
     }
   }
 }

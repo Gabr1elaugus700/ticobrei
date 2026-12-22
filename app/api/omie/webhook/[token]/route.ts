@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { log } from "@/lib/log";
 import { credenciaisOmie } from "@/lib/creds";
 import { hashToken, lerAviso } from "@/lib/omie-webhook";
 
@@ -17,7 +18,10 @@ export async function POST(
   const tenant = await prisma.tenant.findFirst({
     where: { omieWebhookTokenHash: hashToken(token) },
   });
-  if (!tenant) return new Response("não encontrado", { status: 404 });
+  if (!tenant) {
+    log.warn("aviso da Omie com token desconhecido");
+    return new Response("não encontrado", { status: 404 });
+  }
   if (!tenant.loteDoDia) return new Response("ok");
 
   // O Postgres não aceita o caractere nulo em texto.
@@ -25,9 +29,19 @@ export async function POST(
   const aviso = lerAviso(corpo, credenciaisOmie(tenant).appKey);
 
   // Aviso repetido é descartado pelo índice único (escritório + chave).
-  await prisma.omieEvento.createMany({
+  const { count } = await prisma.omieEvento.createMany({
     data: [{ tenantId: tenant.id, corpo, ...aviso }],
     skipDuplicates: true,
   });
+  log.info(
+    {
+      tenantId: tenant.id,
+      topico: aviso.topico,
+      status: aviso.status,
+      motivo: aviso.motivo,
+      repetido: count === 0,
+    },
+    "aviso da Omie recebido"
+  );
   return new Response("ok");
 }

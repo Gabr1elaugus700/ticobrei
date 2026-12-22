@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { log } from "./log";
 import { credenciaisOmie, credenciaisEvolution } from "./creds";
 import { obterBoleto, obterPix } from "./omie";
 import { enviarTexto, enviarDocumento } from "./evolution";
@@ -47,7 +48,7 @@ async function logEvento(
     });
   } catch (e) {
     // Log nunca pode derrubar o envio.
-    console.warn(`[envio] falha ao gravar evento ${tipo} do lote ${batchId}:`, e);
+    log.warn({ err: e, batchId, tipo }, "falha ao gravar evento do lote");
   }
 }
 
@@ -67,7 +68,7 @@ export async function processarLote(batchId: string): Promise<void> {
     include: { tenant: true, itens: true },
   });
   if (!batch) {
-    console.warn(`[envio] lote ${batchId} não encontrado`);
+    log.warn({ batchId }, "lote não encontrado");
     return;
   }
 
@@ -180,6 +181,10 @@ export async function processarLote(batchId: string): Promise<void> {
           where: { id: item.id },
           data: { status: "erro", erroMsg: msg },
         });
+        log.warn(
+          { err: e, tenantId: batch.tenantId, batchId, itemId: item.id },
+          "falha ao enviar item"
+        );
         await logEvento(
           controle,
           batchId,

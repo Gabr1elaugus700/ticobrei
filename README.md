@@ -10,7 +10,7 @@ retoma de onde parou se algo cair.
 
 - **Next.js 15 (App Router)** + React 19 + TypeScript + Tailwind
 - **Postgres** (dados) + **pg-boss** (fila de envio, sem Redis)
-- **Worker Node** separado, que consome a fila com delay anti-bloqueio — gerenciado por **PM2**
+- **Worker Node** separado, que consome a fila com delay anti-bloqueio
 - **Auth.js (next-auth v5)** com login por tenant (credentials + bcrypt)
 - Credenciais Omie/Evolution de cada tenant **criptografadas** (AES-256-GCM) no banco
 
@@ -66,13 +66,64 @@ Itens com `erro` podem ser **reenviados** individualmente pela UI.
 
 ## Em produção (VPS)
 
+O `docker-compose.prod.yml` sobe o portal, o worker e um Postgres próprio atrás de um
+Traefik já existente, usando a imagem publicada no Docker Hub. A VPS só precisa desse
+arquivo e do `.env`. Nenhuma porta é aberta no servidor. (O `docker-compose.yml` é só o
+banco de desenvolvimento: não use na VPS.)
+
+**Publicar uma versão** (na máquina de desenvolvimento, com o repositório do Docker Hub
+**privado**, porque a imagem contém o código-fonte). Nunca reutilize um número:
+
 ```bash
-npm install && npm run build
-pm2 start ecosystem.config.js
+docker build -t gabgarb/ticobrei:0.2.0 .
+docker push gabgarb/ticobrei:0.2.0
 ```
 
-O `ecosystem.config.js` sobe os dois processos (web + worker). Há também um
-`docker-compose.yml` para o Postgres.
+**Instalar na VPS:**
+
+1. Faça `docker login`, aponte o domínio para a VPS e crie o `.env` com, no mínimo:
+   ```bash
+   VERSAO=0.2.0
+   DOMINIO=portal.exemplo.com.br
+   POSTGRES_PASSWORD=         # openssl rand -hex 24
+   AUTH_SECRET=               # openssl rand -base64 32
+   ENCRYPTION_KEY=            # openssl rand -hex 32 (guarde cópia: sem ela, as credenciais se perdem)
+   ```
+   Inclua também as variáveis `SEED_*` do `.env.example` para o primeiro acesso, com
+   senhas fortes: sem elas, o seed usa uma senha padrão conhecida.
+   `DATABASE_URL` e `AUTH_URL` são montadas pelo compose. Se o Traefik usar outros nomes,
+   defina `TRAEFIK_CERTRESOLVER` (padrão `letsencrypt`) e `TRAEFIK_ENTRYPOINT` (padrão
+   `websecure`).
+2. Primeira subida:
+   ```bash
+   docker compose -f docker-compose.prod.yml pull
+   docker compose -f docker-compose.prod.yml run --rm migrar
+   docker compose -f docker-compose.prod.yml run --rm migrar npm run db:seed
+   docker compose -f docker-compose.prod.yml up -d
+   ```
+3. **O worker não sobe por padrão**, porque envia WhatsApp de verdade. Para ligá-lo, ponha
+   `COMPOSE_PROFILES=worker` no `.env` e rode o `up -d` de novo.
+
+Para atualizar: faça backup do banco, mude `VERSAO` no `.env` e rode `pull`, `migrar` e
+`up -d`. Para voltar, ponha a `VERSAO` anterior e rode `up -d`; isso volta o código, não o
+banco.
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db pg_dump -U ticobrei -Fc ticobrei > backup.dump
+```
+
+### Logs
+
+Portal e worker escrevem uma linha JSON por evento (`lib/log.ts`), com ids em vez de dados
+de clientes. `LOG_LEVEL` muda o nível (padrão `info`).
+
+```bash
+docker compose -f docker-compose.prod.yml logs -f --since 1h web
+```
+
+O Docker guarda até 50 MB por container e descarta os logs quando o container é recriado.
+O histórico do negócio fica no banco. Os avisos da Omie aparecem em *Config → Lote do dia →
+Ver avisos recebidos*.
 
 ## Scripts
 
@@ -96,7 +147,8 @@ lib/            prisma, crypto (AES), queue (pg-boss), omie, evolution,
 worker/         processo de envio (consome a fila)
 prisma/         schema + seed
 auth.ts         configuração do Auth.js
-ecosystem.config.js   PM2 (web + worker)
+Dockerfile, docker-compose.prod.yml   produção (web + worker + banco)
+ecosystem.config.js   alternativa com PM2 (web + worker)
 ```
 
 ## Modelo de dados (resumo)
