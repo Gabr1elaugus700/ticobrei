@@ -67,8 +67,8 @@ export function WhatsappStatus() {
     <>
       <button
         type="button"
-        onClick={() => (status === "indisponivel" ? void consultar() : setAberto(true))}
-        title={status === "indisponivel" ? `${st.label}. Clique para tentar de novo.` : st.label}
+        onClick={() => setAberto(true)}
+        title={status === "indisponivel" ? `${st.label}. Clique para ver o motivo.` : st.label}
         aria-label={st.label}
         className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 text-[13px] font-medium text-ink transition hover:bg-canvas"
       >

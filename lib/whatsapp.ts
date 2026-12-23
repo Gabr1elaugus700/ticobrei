@@ -12,6 +12,20 @@ export type Conexao =
   | { tipo: "conectado" }
   | { tipo: "aguardando"; qr: string | null; codigo: string | null };
 
+/** Por que a Evolution não atendeu: chave recusada, instância inexistente ou fora do ar. */
+export type MotivoFalha = "chave" | "instancia" | "fora";
+
+export class FalhaEvolution extends Error {
+  constructor(
+    readonly motivo: MotivoFalha,
+    mensagem: string,
+    opcoes?: ErrorOptions
+  ) {
+    super(mensagem, opcoes);
+    this.name = "FalhaEvolution";
+  }
+}
+
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 
@@ -44,6 +58,13 @@ export function lerConexao(json: unknown): Conexao {
   };
 }
 
+/** Um 404 sem a mensagem da Evolution vem do proxy, quando ela está fora do ar. */
+export function lerFalha(status: number, corpo: string): MotivoFalha | null {
+  if (status === 401) return "chave";
+  if (status === 404) return /instance does not exist/i.test(corpo) ? "instancia" : "fora";
+  return status >= 500 ? "fora" : null;
+}
+
 /** O escritório da plataforma é criado com "-" nas credenciais. */
 export function temInstancia(t: { evolutionBaseUrl: string; evolutionInstance: string }): boolean {
   return /^https?:\/\//.test(t.evolutionBaseUrl) && !["", "-"].includes(t.evolutionInstance.trim());
@@ -58,14 +79,19 @@ async function chamar(
 ): Promise<unknown> {
   const base = creds.baseUrl.replace(/\/+$/, "");
   const qs = new URLSearchParams(query).toString();
+  const acao = `Evolution instance/${rota.split("/")[0]}`;
   const res = await fetch(`${base}/instance/${rota}${qs ? `?${qs}` : ""}`, {
     method: metodo,
     headers: { apikey: creds.apiKey },
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
+  }).catch((e) => {
+    throw new FalhaEvolution("fora", `${acao}: sem resposta`, { cause: e });
   });
   if (!res.ok && !aceitar.includes(res.status)) {
-    throw new Error(`Evolution instance/${rota.split("/")[0]}: HTTP ${res.status}`);
+    const motivo = lerFalha(res.status, await res.text().catch(() => ""));
+    const mensagem = `${acao}: HTTP ${res.status}`;
+    throw motivo ? new FalhaEvolution(motivo, mensagem) : new Error(mensagem);
   }
   return res.json().catch(() => null);
 }
