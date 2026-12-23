@@ -65,6 +65,7 @@ export default async function ConfigPage({
             savedWebhook={ok === "webhook"}
             tenant={{
               nome: tenant.nome,
+              slug: tenant.slug,
               evolutionBaseUrl: tenant.evolutionBaseUrl,
               evolutionInstance: tenant.evolutionInstance,
               whatsappAdmin: tenant.whatsappAdmin ?? "",

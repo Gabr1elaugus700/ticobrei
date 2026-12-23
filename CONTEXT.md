@@ -49,3 +49,7 @@ mesmo dia. Título removido na revisão não volta a um lote do dia.
 Conferência do lote em rascunho pelo operador antes de confirmar o disparo. Na
 Orien, o lote do dia **sempre** passa por revisão. Lote não revisado continua em
 rascunho, sem se misturar com o do dia seguinte.
+
+### Conexão do WhatsApp
+Vínculo entre o número de WhatsApp do escritório e o portal, feito por um usuário do
+escritório com QR Code ou código de pareamento. Cada escritório tem uma.

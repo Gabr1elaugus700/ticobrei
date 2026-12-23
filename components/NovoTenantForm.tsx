@@ -91,14 +91,13 @@ export function NovoTenantForm() {
                 <input id="evolutionBaseUrl" name="evolutionBaseUrl" required defaultValue="https://api.garbai.com.br" className={`${field} tnum`} />
               </div>
               <div>
-                <label className={label} htmlFor="evolutionInstance">Instância</label>
-                <input id="evolutionInstance" name="evolutionInstance" required className={field} />
+                <label className={label} htmlFor="evolutionApiKey">API Key da instância</label>
+                <input id="evolutionApiKey" name="evolutionApiKey" required className={field} />
               </div>
             </div>
-            <div>
-              <label className={label} htmlFor="evolutionApiKey">API Key</label>
-              <input id="evolutionApiKey" name="evolutionApiKey" required className={field} />
-            </div>
+            <p className="text-[12px] text-muted">
+              Crie a instância na Evolution com o mesmo nome do slug e copie a API Key dela.
+            </p>
           </div>
         </Section>
 
