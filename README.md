@@ -133,7 +133,7 @@ Ver avisos recebidos*.
 | `npm run build` / `npm start` | Build e start de produção |
 | `npm run worker` / `npm run worker:dev` | Worker de envio (fila) — prod / watch |
 | `npm run db:push` | Aplica o schema Prisma no banco |
-| `npm run db:seed` | Popula o tenant Orien + super-admin |
+| `npm run db:seed` | Popula o tenant Orien (admin + gerencial) + super-admin |
 | `npm run db:generate` | Gera o Prisma Client |
 
 ## Estrutura
@@ -154,7 +154,10 @@ ecosystem.config.js   alternativa com PM2 (web + worker)
 ## Modelo de dados (resumo)
 
 - **Tenant** — escritório; guarda credenciais Omie/Evolution (cifradas), branding e a flag `controleLote`.
-- **User** — `super_admin` | `admin_escritorio` | `operador`, vinculado a um tenant.
+- **User** — vinculado a um tenant, com um nível de acesso:
+  - `super_admin` — dono da plataforma; cria escritórios.
+  - `admin_escritorio` — configura chaves de acesso e webhooks, além de disparos e contratos.
+  - `gerencial` — só disparos e contratos; não acessa as configurações.
 - **SendBatch** — um lote de disparo (`rascunho` → `enviando` → `concluido` / `interrompido`).
 - **BatchItem** — cada título do lote (`fila` → `enviando` → `enviado` / `erro` / `incerto`).
 - **BatchEvent** — trilha de auditoria por marco do lote / resultado de item.

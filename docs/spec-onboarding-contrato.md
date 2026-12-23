@@ -17,7 +17,7 @@ da **Orien**; assinatura dos sócios da Orien; ações concretas do bloco "troca
 
 ## 1. Atores e pré-requisitos
 
-- **Operador** (role `operador`/`admin_escritorio`) preenche e acompanha o onboarding.
+- **Operador** (role `gerencial`/`admin_escritorio`) preenche e acompanha o onboarding.
 - **Cliente** recebe e assina o contrato pelo ClickSign (canal WhatsApp + e-mail).
 - **Pré-requisitos de conta** (RNF-1): add-on **Contrato de Serviço** na Omie; recurso
   **Envelopes (v3)** habilitado no ClickSign; domínio público `garbai.com.br` (HTTPS) para webhook.

@@ -22,6 +22,23 @@ const TEMPLATE_PADRAO = [
 async function main() {
   const slug = "orien";
 
+  const email = process.env.SEED_ORIEN_ADMIN_EMAIL ?? "financeiro@orien.com.br";
+  const gerencialEmail = process.env.SEED_ORIEN_GERENCIAL_EMAIL;
+  const gerencialSenha = process.env.SEED_ORIEN_GERENCIAL_SENHA;
+  const saEmail = process.env.SEED_SUPERADMIN_EMAIL;
+
+  // Valida antes de gravar, para não deixar o seed pela metade.
+  if (gerencialEmail) {
+    if (!gerencialSenha) {
+      throw new Error("Defina SEED_ORIEN_GERENCIAL_SENHA.");
+    }
+    if (gerencialEmail === email || gerencialEmail === saEmail) {
+      throw new Error(
+        "SEED_ORIEN_GERENCIAL_EMAIL precisa ser diferente dos e-mails de admin."
+      );
+    }
+  }
+
   const tenant = await prisma.tenant.upsert({
     where: { slug },
     update: { controleLote: true },
@@ -43,7 +60,7 @@ async function main() {
     },
   });
 
-  const email = process.env.SEED_ORIEN_ADMIN_EMAIL ?? "financeiro@orien.com.br";
+  // Admin: configura chaves de acesso e webhooks (e também dispara).
   const senha = process.env.SEED_ORIEN_ADMIN_SENHA ?? "mudar123";
   const senhaHash = await bcrypt.hash(senha, 10);
 
@@ -53,11 +70,32 @@ async function main() {
     create: {
       tenantId: tenant.id,
       email,
-      nome: "Financeiro Orien",
+      nome: "Admin Orien",
       senhaHash,
       role: "admin_escritorio",
     },
   });
+
+  // Gerencial: só disparos e contratos, sem acesso às configurações.
+  if (gerencialEmail && gerencialSenha) {
+    await prisma.user.upsert({
+      where: { email: gerencialEmail },
+      // Rebaixa quem já existia como admin; a senha atual é mantida.
+      update: { role: "gerencial" },
+      create: {
+        tenantId: tenant.id,
+        email: gerencialEmail,
+        nome: "Gerencial Orien",
+        senhaHash: await bcrypt.hash(gerencialSenha, 10),
+        role: "gerencial",
+      },
+    });
+    console.log(`✔ Gerencial: ${gerencialEmail}`);
+  } else {
+    console.warn(
+      "⚠ Usuário gerencial não criado: defina SEED_ORIEN_GERENCIAL_EMAIL e SEED_ORIEN_GERENCIAL_SENHA."
+    );
+  }
 
   // Lote de demonstração (opcional via SEED_DEMO=1) para visualizar dados
   // reais no Histórico e na tela de acompanhamento, sem precisar da Omie.
@@ -85,7 +123,6 @@ async function main() {
   }
 
   // Super-admin (dono da plataforma), opcional via env.
-  const saEmail = process.env.SEED_SUPERADMIN_EMAIL;
   if (saEmail) {
     const owner = await prisma.tenant.upsert({
       where: { slug: "ticobrei" },
@@ -117,7 +154,7 @@ async function main() {
     console.log(`✔ Super-admin: ${saEmail}`);
   }
 
-  console.log(`✔ Seed concluído: tenant "${tenant.nome}" (${slug}) + usuário ${email}`);
+  console.log(`✔ Seed concluído: tenant "${tenant.nome}" (${slug}) + admin ${email}`);
 }
 
 main()
