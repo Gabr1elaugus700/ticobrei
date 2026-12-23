@@ -3,6 +3,7 @@ import {
   acompanharConexao,
   iniciarConexao,
   lerConexao,
+  lerFalha,
   lerStatus,
   normalizarNumero,
   temInstancia,
@@ -56,6 +57,22 @@ describe("respostas da Evolution", () => {
     expect(lerConexao({ instance: { state: "open" } })).toEqual({ tipo: "conectado" });
     expect(lerConexao({ count: 0 })).toEqual({ tipo: "aguardando", qr: null, codigo: null });
     expect(lerConexao({ base64: "javascript:1" })).toMatchObject({ qr: null });
+  });
+
+  it("distingue o motivo da falha", () => {
+    const inexistente = '{"response":{"message":["The \\"orien\\" instance does not exist"]}}';
+    expect(lerFalha(401, "")).toBe("chave");
+    expect(lerFalha(404, inexistente)).toBe("instancia");
+    expect(lerFalha(404, "404 page not found")).toBe("fora"); // proxy sem a Evolution
+    expect(lerFalha(503, "")).toBe("fora");
+    expect(lerFalha(400, "")).toBeNull();
+  });
+
+  it("trata a falta de resposta como fora do ar", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(iniciarConexao(creds)).rejects.toMatchObject({ motivo: "fora" });
   });
 
   it("reconhece escritório sem instância", () => {

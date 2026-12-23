@@ -41,7 +41,7 @@ Aparece em todas as telas com o cabeçalho, inclusive no celular (só o ícone e
 | `open` | WhatsApp conectado | Verde | Modal com a confirmação |
 | `connecting` | Conectando | Laranja | Modal de conexão |
 | `close` | WhatsApp desconectado | Vermelho | Modal de conexão |
-| Evolution não respondeu | WhatsApp indisponível | Cinza | Tenta de novo |
+| Evolution não respondeu ou recusou | WhatsApp indisponível | Cinza | Modal com o motivo |
 | Escritório sem instância configurada | Não aparece | — | — |
 
 - Consulta ao abrir a página e a cada 30 segundos, só com a aba visível.
@@ -63,8 +63,8 @@ Comportamento comum:
   gera outro.
 - Ao conectar, mostra "WhatsApp conectado" e atualiza o indicador.
 - Após 3 minutos sem conexão, para de consultar e oferece **Gerar novo código**.
-- Se a Evolution falhar ou a instância não existir, mostra uma mensagem simples e
-  **Tentar de novo**. O detalhe vai para o log.
+- Se a Evolution falhar, mostra o motivo e **Tentar de novo**: API Key recusada,
+  instância inexistente ou Evolution sem resposta. O detalhe vai para o log.
 - Fechar o modal interrompe as consultas.
 
 ## Nome e API Key da instância
