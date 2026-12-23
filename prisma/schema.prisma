@@ -90,7 +90,7 @@ model User {
   email     String   @unique
   nome      String?
   senhaHash String
-  role      String   @default("operador") // super_admin | admin_escritorio | operador
+  role      String   @default("gerencial") // super_admin | admin_escritorio | gerencial
   createdAt DateTime @default(now())
 
   batches     SendBatch[]
