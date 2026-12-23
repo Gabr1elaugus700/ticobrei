@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { sair } from "@/app/actions/auth";
+import { WhatsappStatus } from "@/components/WhatsappStatus";
 
 type Active = "boletos" | "historico" | "onboarding" | "config" | "admin";
 
@@ -69,6 +70,7 @@ export function AppHeader({
           </nav>
         </div>
         <div className="flex items-center gap-3">
+          <WhatsappStatus />
           <div className="hidden text-right sm:block">
             <p className="text-[13px] font-semibold leading-tight text-ink">
               {tenantNome}

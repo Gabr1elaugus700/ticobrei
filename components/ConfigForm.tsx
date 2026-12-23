@@ -11,6 +11,7 @@ import {
 
 type TenantData = {
   nome: string;
+  slug: string;
   evolutionBaseUrl: string;
   evolutionInstance: string;
   whatsappAdmin: string;
@@ -271,10 +272,16 @@ export function ConfigForm({
                 <label className={label} htmlFor="evolutionInstance">Instância</label>
                 <input
                   id="evolutionInstance"
-                  name="evolutionInstance"
-                  defaultValue={tenant.evolutionInstance}
-                  className={field}
+                  readOnly
+                  value={tenant.evolutionInstance}
+                  className={`${field} bg-canvas text-muted`}
                 />
+                {tenant.evolutionInstance !== tenant.slug && (
+                  <label className="mt-2 flex cursor-pointer items-center gap-2 text-[13px] text-ink">
+                    <input type="checkbox" name="instanciaPadrao" className="h-4 w-4 accent-brand" />
+                    Mudar para o nome padrão: {tenant.slug}
+                  </label>
+                )}
               </div>
               <div>
                 <label className={label} htmlFor="evolutionApiKey">API Key</label>

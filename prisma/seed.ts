@@ -33,7 +33,7 @@ async function main() {
       omieAppSecret: encrypt(process.env.SEED_ORIEN_OMIE_APP_SECRET ?? "PREENCHER"),
       evolutionBaseUrl:
         process.env.SEED_ORIEN_EVOLUTION_BASE_URL ?? "https://api.garbai.com.br",
-      evolutionInstance: process.env.SEED_ORIEN_EVOLUTION_INSTANCE ?? "omie",
+      evolutionInstance: process.env.SEED_ORIEN_EVOLUTION_INSTANCE ?? slug,
       evolutionApiKey: encrypt(
         process.env.SEED_ORIEN_EVOLUTION_APIKEY ?? "PREENCHER"
       ),

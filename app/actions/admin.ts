@@ -16,7 +16,6 @@ const schema = z.object({
   omieAppKey: z.string().min(1),
   omieAppSecret: z.string().min(1),
   evolutionBaseUrl: z.string().min(1),
-  evolutionInstance: z.string().min(1),
   evolutionApiKey: z.string().min(1),
   mensagemTemplate: z.string().min(1),
   corPrimaria: z.string().min(1),
@@ -52,6 +51,13 @@ export async function criarTenant(
     });
     if (slugEmUso) return `Já existe um escritório com o slug "${d.slug}".`;
 
+    const instanciaEmUso = await prisma.tenant.findFirst({
+      where: { evolutionInstance: d.slug },
+    });
+    if (instanciaEmUso) {
+      return `A instância "${d.slug}" já é usada por outro escritório.`;
+    }
+
     const emailEmUso = await prisma.user.findUnique({
       where: { email: d.adminEmail },
     });
@@ -64,7 +70,7 @@ export async function criarTenant(
         omieAppKey: encrypt(d.omieAppKey),
         omieAppSecret: encrypt(d.omieAppSecret),
         evolutionBaseUrl: d.evolutionBaseUrl,
-        evolutionInstance: d.evolutionInstance,
+        evolutionInstance: d.slug, // padrão: nome do escritório
         evolutionApiKey: encrypt(d.evolutionApiKey),
         mensagemTemplate: d.mensagemTemplate,
         corPrimaria: d.corPrimaria,

@@ -33,7 +33,7 @@ function urlPublica(): string {
 const schema = z.object({
   nome: z.string().min(1),
   evolutionBaseUrl: z.string().min(1),
-  evolutionInstance: z.string().min(1),
+  instanciaPadrao: z.string().optional(), // checkbox
   mensagemTemplate: z.string().min(1),
   corPrimaria: z.string().min(1),
   whatsappAdmin: z.string().optional(),
@@ -62,12 +62,14 @@ export async function salvarConfig(formData: FormData): Promise<void> {
   const data: Record<string, unknown> = {
     nome: d.nome,
     evolutionBaseUrl: d.evolutionBaseUrl,
-    evolutionInstance: d.evolutionInstance,
     mensagemTemplate: d.mensagemTemplate,
     corPrimaria: d.corPrimaria,
     whatsappAdmin: d.whatsappAdmin?.trim() || null,
     loteDoDia: d.loteDoDia === "on",
   };
+
+  // A instância tem sempre o nome do escritório; só muda para esse padrão.
+  if (d.instanciaPadrao === "on") data.evolutionInstance = tenant.slug;
 
   if (d.omieAppKey?.trim()) data.omieAppKey = encrypt(d.omieAppKey.trim());
   if (d.omieAppSecret?.trim())
