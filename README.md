@@ -92,8 +92,8 @@ docker push gabgarb/ticobrei:0.2.0
    Inclua também as variáveis `SEED_*` do `.env.example` para o primeiro acesso, com
    senhas fortes: sem elas, o seed usa uma senha padrão conhecida.
    `DATABASE_URL` e `AUTH_URL` são montadas pelo compose. Se o Traefik usar outros nomes,
-   defina `TRAEFIK_CERTRESOLVER` (padrão `letsencrypt`) e `TRAEFIK_ENTRYPOINT` (padrão
-   `websecure`).
+   defina `TRAEFIK_CERTRESOLVER` (padrão `letsencrypt`), `TRAEFIK_ENTRYPOINT` (HTTPS, padrão
+   `websecure`) e `TRAEFIK_ENTRYPOINT_HTTP` (HTTP, padrão `web`, só redireciona para HTTPS).
 2. Primeira subida:
    ```bash
    docker compose -f docker-compose.prod.yml pull

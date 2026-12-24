@@ -52,6 +52,12 @@ services:
       traefik.http.routers.ticobrei.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.ticobrei.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
       traefik.http.services.ticobrei.loadbalancer.server.port: "3000"
+      # Quem chega por http:// é redirecionado para https://.
+      traefik.http.routers.ticobrei-http.rule: Host(`${DOMINIO}`)
+      traefik.http.routers.ticobrei-http.entrypoints: ${TRAEFIK_ENTRYPOINT_HTTP:-web}
+      traefik.http.routers.ticobrei-http.middlewares: ticobrei-https
+      traefik.http.middlewares.ticobrei-https.redirectscheme.scheme: https
+      traefik.http.middlewares.ticobrei-https.redirectscheme.permanent: "true"
 
   # Envia WhatsApp de verdade. Só sobe com COMPOSE_PROFILES=worker no .env.
   worker:
