@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import {
   salvarConfig,
   registrarWebhookClicksign,
   gerarUrlWebhookOmie,
 } from "@/app/actions/tenant";
+import { CampoMensagem } from "@/components/CampoMensagem";
+import { mensagemSchema } from "@/lib/migracao/dados";
+import { VARIAVEIS_MIGRACAO } from "@/lib/migracao/mensagem";
 
 type TenantData = {
   nome: string;
@@ -17,6 +20,7 @@ type TenantData = {
   whatsappAdmin: string;
   corPrimaria: string;
   mensagemTemplate: string;
+  migracaoMensagem: string | null; // nulo: escritório sem migração contábil
   loteDoDia: boolean;
   temWebhookOmie: boolean;
   clicksignAmbiente: string;
@@ -149,19 +153,6 @@ export function ConfigForm({
 }) {
   const [cor, setCor] = useState(tenant.corPrimaria || "#4B3BEB");
   const [dirty, setDirty] = useState(false);
-  const msgRef = useRef<HTMLTextAreaElement>(null);
-
-  function inserirVar(v: string) {
-    const ta = msgRef.current;
-    if (!ta) return;
-    const start = ta.selectionStart ?? ta.value.length;
-    const end = ta.selectionEnd ?? ta.value.length;
-    ta.value = ta.value.slice(0, start) + v + ta.value.slice(end);
-    const pos = start + v.length;
-    ta.focus();
-    ta.setSelectionRange(pos, pos);
-    setDirty(true);
-  }
 
   return (
     <form action={salvarConfig} onChange={() => setDirty(true)} className="pb-28">
@@ -469,33 +460,38 @@ export function ConfigForm({
           title="Mensagem"
           desc="O texto enviado ao cliente junto do boleto ou PIX. Toque numa variável para inseri-la."
         >
-          <label className={label} htmlFor="mensagemTemplate">
-            Mensagem enviada ao cliente
-          </label>
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {["{contato}", "{valor}", "{vencimento}"].map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => inserirVar(v)}
-                className="rounded-md bg-brand-soft px-2 py-1 font-display text-[12px] font-medium text-brand-strong transition hover:bg-brand/15"
-              >
-                {v}
-              </button>
-            ))}
-          </div>
-          <textarea
-            id="mensagemTemplate"
+          <CampoMensagem
             name="mensagemTemplate"
-            ref={msgRef}
+            rotulo="Mensagem enviada ao cliente"
+            variaveis={["{contato}", "{valor}", "{vencimento}"]}
             defaultValue={tenant.mensagemTemplate}
             rows={9}
-            className={`${field} resize-y font-display text-[13px] leading-relaxed`}
+            dica="As variáveis são trocadas pelos dados reais de cada cliente no envio."
+            onInserir={() => setDirty(true)}
           />
-          <p className={hint}>
-            As variáveis são trocadas pelos dados reais de cada cliente no envio.
-          </p>
         </Section>
+
+        {/* Mensagem da migração contábil */}
+        {tenant.migracaoMensagem !== null && (
+          <Section
+            title="Mensagem da migração contábil"
+            desc="O texto padrão enviado ao cliente com o Termo de Transferência e a Notificação de Encerramento. Pode ser ajustado em cada contrato."
+          >
+            <CampoMensagem
+              name="migracaoMensagem"
+              rotulo="Mensagem enviada com os documentos"
+              variaveis={VARIAVEIS_MIGRACAO}
+              defaultValue={tenant.migracaoMensagem}
+              rows={7}
+              dica="{contato} e {telefone} são do contato na Orien."
+              onInserir={() => setDirty(true)}
+              validar={(v) => {
+                const r = mensagemSchema.safeParse(v);
+                return r.success ? "" : r.error.issues[0].message;
+              }}
+            />
+          </Section>
+        )}
       </div>
 
       {/* Barra de salvar */}

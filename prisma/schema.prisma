@@ -24,6 +24,7 @@ model Tenant {
 
   // Marca / mensagem
   mensagemTemplate String
+  migracaoMensagem String? // padrão da migração contábil; nulo = texto inicial
   logoUrl          String?
   corPrimaria      String  @default("#16A34A")
   whatsappAdmin    String? // recebe avisos de erro de envio
@@ -203,8 +204,18 @@ model Onboarding {
   local          String // cidade/UF da assinatura
   dataAssinatura String // data informada no formulário (dd/mm/aaaa)
 
-  // Bloco "troca de escritório" (RF-10): apenas persistido, sem ação.
-  trocaEscritorio Json?
+  // Migração contábil (docs/specs/migracao-contabil.md). Registros antigos têm
+  // aqui dados livres e `migracaoStatus` nulo: nunca são enviados.
+  trocaEscritorio       Json?
+  migracaoMensagem      String? // texto deste cliente, com as variáveis
+  // pendente | enviando | enviado | erro | incerto
+  migracaoStatus        String?
+  migracaoErro          String?
+  pdfTermoKey           String?
+  pdfNotificacaoKey     String?
+  migracaoMensagemEm    DateTime? // horário de envio de cada item
+  migracaoTermoEm       DateTime?
+  migracaoNotificacaoEm DateTime?
 
   // ---- Estado da máquina (spec §4) ----
   // rascunho | contrato_gerado | aguardando_assinatura | assinado |
@@ -241,6 +252,7 @@ model OnboardingEvent {
   onboarding   Onboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
   // contrato_gerado | envelope_criado | enviado_assinatura | assinado
   // | pdf_arquivado | cliente_omie | contrato_omie | concluido | erro_<passo>
+  // | migracao_enviado | migracao_erro | migracao_incerto | migracao_reenvio
   tipo         String
   mensagem     String?
   criadoEm     DateTime   @default(now())

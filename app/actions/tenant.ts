@@ -8,6 +8,7 @@ import { getTenantAtual } from "@/lib/tenant";
 import { encrypt } from "@/lib/crypto";
 import { credenciaisClicksign } from "@/lib/creds";
 import { criarWebhook, normalizarAmbiente } from "@/lib/clicksign";
+import { mensagemSchema, temMigracao } from "@/lib/migracao/dados";
 import { gerarTokenWebhook, hashToken } from "@/lib/omie-webhook";
 
 /** Exige um admin do escritório (ou super-admin) e devolve o tenant atual. */
@@ -35,6 +36,7 @@ const schema = z.object({
   evolutionBaseUrl: z.string().min(1),
   instanciaPadrao: z.string().optional(), // checkbox
   mensagemTemplate: z.string().min(1),
+  migracaoMensagem: mensagemSchema.optional(), // só nos escritórios com migração
   corPrimaria: z.string().min(1),
   whatsappAdmin: z.string().optional(),
   // Segredos: só atualizam quando preenchidos.
@@ -67,6 +69,8 @@ export async function salvarConfig(formData: FormData): Promise<void> {
     whatsappAdmin: d.whatsappAdmin?.trim() || null,
     loteDoDia: d.loteDoDia === "on",
   };
+
+  if (temMigracao(tenant) && d.migracaoMensagem) data.migracaoMensagem = d.migracaoMensagem;
 
   // A instância tem sempre o nome do escritório; só muda para esse padrão.
   if (d.instanciaPadrao === "on") data.evolutionInstance = tenant.slug;

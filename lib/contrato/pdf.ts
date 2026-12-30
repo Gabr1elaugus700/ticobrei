@@ -11,8 +11,15 @@
 
 import { existsSync } from "node:fs";
 
+/** Cabeçalho e rodapé repetidos em todas as páginas (templates do Chromium). */
+export type OpcoesPdf = {
+  cabecalho: string;
+  rodape: string;
+  margem: { top: string; bottom: string; left: string; right: string };
+};
+
 export interface ContratoRenderer {
-  render(html: string): Promise<Buffer>;
+  render(html: string, opcoes?: OpcoesPdf): Promise<Buffer>;
 }
 
 /**
@@ -22,7 +29,8 @@ export interface ContratoRenderer {
  */
 async function renderComPuppeteer(
   html: string,
-  launchOpts: Record<string, unknown>
+  launchOpts: Record<string, unknown>,
+  opcoes?: OpcoesPdf
 ): Promise<Buffer> {
   const puppeteerMod: string = "puppeteer-core";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +40,18 @@ async function renderComPuppeteer(
   try {
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
-    const pdf = await page.pdf({ format: "A4", printBackground: true });
+    const pdf = await page.pdf({
+      format: "A4",
+      printBackground: true,
+      ...(opcoes
+        ? {
+            displayHeaderFooter: true,
+            headerTemplate: opcoes.cabecalho,
+            footerTemplate: opcoes.rodape,
+            margin: opcoes.margem,
+          }
+        : {}),
+    });
     return Buffer.from(pdf);
   } finally {
     await browser.close();
@@ -43,7 +62,7 @@ async function renderComPuppeteer(
  * Renderizador de produção: Chromium headless empacotado (@sparticuz/chromium).
  */
 export const chromiumRenderer: ContratoRenderer = {
-  async render(html: string): Promise<Buffer> {
+  async render(html: string, opcoes?: OpcoesPdf): Promise<Buffer> {
     const chromiumMod: string = "@sparticuz/chromium";
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const chromium: any = (await import(chromiumMod)).default;
@@ -53,7 +72,7 @@ export const chromiumRenderer: ContratoRenderer = {
       defaultViewport: chromium.defaultViewport,
       executablePath: await chromium.executablePath(),
       headless: true,
-    });
+    }, opcoes);
   },
 };
 
@@ -108,12 +127,12 @@ export function acharChromeLocal(): string | undefined {
  * Windows/Mac).
  */
 export const chromeLocalRenderer: ContratoRenderer = {
-  async render(html: string): Promise<Buffer> {
+  async render(html: string, opcoes?: OpcoesPdf): Promise<Buffer> {
     const executablePath = acharChromeLocal();
     return renderComPuppeteer(html, {
       headless: true,
       ...(executablePath ? { executablePath } : { channel: "chrome" }),
-    });
+    }, opcoes);
   },
 };
 
@@ -130,7 +149,8 @@ export function renderizadorPadrao(): ContratoRenderer {
 /** Gera o PDF do contrato a partir do HTML (injetável nos testes). */
 export async function gerarPdfContrato(
   html: string,
-  renderer: ContratoRenderer = renderizadorPadrao()
+  renderer: ContratoRenderer = renderizadorPadrao(),
+  opcoes?: OpcoesPdf
 ): Promise<Buffer> {
-  return renderer.render(html);
+  return renderer.render(html, opcoes);
 }

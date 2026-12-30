@@ -1,8 +1,9 @@
 import "dotenv/config";
-import { getBoss, QUEUE_LOTE, QUEUE_ONBOARDING } from "../lib/queue";
+import { getBoss, QUEUE_LOTE, QUEUE_MIGRACAO, QUEUE_ONBOARDING } from "../lib/queue";
 import { log } from "../lib/log";
 import { processarLote } from "../lib/envio";
 import { recuperarLotesOrfaos } from "../lib/recuperacao";
+import { enviarMigracao, recuperarMigracoes } from "../lib/migracao/envio";
 import { avancarOnboarding, recuperarOnboardingsOrfaos } from "../lib/onboarding/processo";
 
 /**
@@ -14,6 +15,7 @@ async function main() {
   const boss = await getBoss();
   await boss.createQueue(QUEUE_LOTE);
   await boss.createQueue(QUEUE_ONBOARDING);
+  await boss.createQueue(QUEUE_MIGRACAO);
 
   // Recupera lotes/onboardings deixados a meio por um processo que caiu:
   // reenfileira para continuar do ponto onde parou.
@@ -24,7 +26,11 @@ async function main() {
     log.error({ err: e }, "recuperação de onboardings falhou")
   );
 
-  log.info({ filas: [QUEUE_LOTE, QUEUE_ONBOARDING] }, "worker online");
+  await recuperarMigracoes().catch((e) =>
+    log.error({ err: e }, "recuperação de migrações falhou")
+  );
+
+  log.info({ filas: [QUEUE_LOTE, QUEUE_ONBOARDING, QUEUE_MIGRACAO] }, "worker online");
 
   // batchSize > 1: lotes de instâncias diferentes rodam em paralelo.
   // A serialização por instância Evolution é feita dentro de processarLote.
@@ -55,6 +61,22 @@ async function main() {
           log.info({ onboardingId }, "onboarding processado");
         } catch (e) {
           log.error({ err: e, onboardingId }, "onboarding falhou");
+        }
+      })
+    );
+  });
+
+  // Documentos da migração: fila própria, porque pode esperar um lote em
+  // andamento na mesma instância sem segurar os contratos.
+  await boss.work(QUEUE_MIGRACAO, { batchSize: 5 }, async (jobs) => {
+    await Promise.all(
+      jobs.map(async (job) => {
+        const { onboardingId } = job.data as { onboardingId: string };
+        try {
+          await enviarMigracao(onboardingId);
+          log.info({ onboardingId }, "migração processada");
+        } catch (e) {
+          log.error({ err: e, onboardingId }, "migração falhou");
         }
       })
     );

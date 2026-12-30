@@ -3,6 +3,9 @@ import { auth } from "@/auth";
 import { getTenantAtual } from "@/lib/tenant";
 import { AppHeader } from "@/components/AppHeader";
 import { OnboardingForm } from "@/components/OnboardingForm";
+import { hojeInput } from "@/lib/format";
+import { prazoSugerido, temMigracao } from "@/lib/migracao/dados";
+import { MENSAGEM_MIGRACAO_PADRAO } from "@/lib/migracao/mensagem";
 import { peekProximoNumeroContrato } from "@/lib/contrato/numero";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +57,17 @@ export default async function NovoOnboardingPage() {
           </div>
         )}
 
-        <OnboardingForm numeroSugerido={numeroSugerido} />
+        <OnboardingForm
+          numeroSugerido={numeroSugerido}
+          migracao={
+            temMigracao(tenant)
+              ? {
+                  prazo: prazoSugerido(hojeInput()),
+                  mensagem: tenant.migracaoMensagem ?? MENSAGEM_MIGRACAO_PADRAO,
+                }
+              : undefined
+          }
+        />
       </main>
     </div>
   );

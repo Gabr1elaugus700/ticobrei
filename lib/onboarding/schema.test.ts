@@ -94,6 +94,19 @@ describe("onboardingSchema", () => {
     ).toBe(false);
   });
 
+  it("exige nome e sobrenome do representante, sem números", () => {
+    const erroRep = (rep: string) =>
+      onboardingSchema.safeParse({ ...formOk, rep }).error?.flatten().fieldErrors.rep;
+    for (const rep of ["", "Teste", "  Teste  ", "João S", "João 123", "João Silva 2"]) {
+      expect(erroRep(rep), rep).toEqual([
+        "Informe o nome e o sobrenome do representante, sem números.",
+      ]);
+    }
+    for (const rep of ["João Silva", "Ana D'Ávila", "José A. Souza", "Sá Élis", "Ana Costa-Lima"]) {
+      expect(erroRep(rep), rep).toBeUndefined();
+    }
+  });
+
   it("rejeita honorário zero/negativo", () => {
     expect(
       onboardingSchema.safeParse({ ...formOk, honorarios: "0" }).success

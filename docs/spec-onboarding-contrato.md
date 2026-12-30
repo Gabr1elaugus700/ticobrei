@@ -12,8 +12,7 @@ assinatura **do cliente** no ClickSign → ao assinar, cadastro do cliente e cri
 do contrato de serviço recorrente na Omie. Fluxo retomável, multi-tenant, credenciais cifradas.
 
 **Fora (v1):** o faturamento mensal (gerar títulos/boletos e NFS-e) e o 13º honorário — tudo
-da **Orien**; assinatura dos sócios da Orien; ações concretas do bloco "troca de escritório"
-(só persiste dados); anexar o PDF de volta na Omie.
+da **Orien**; assinatura dos sócios da Orien; anexar o PDF de volta na Omie.
 
 ## 1. Atores e pré-requisitos
 
@@ -45,9 +44,8 @@ da **Orien**; assinatura dos sócios da Orien; ações concretas do bloco "troca
   `LOCAL`, `DATA`.
 - **RF-9** `NUMERO` **gerado automaticamente** por tenant (sequência anual `AAAA/NNNNN`),
   editável pelo operador; garantir unicidade por tenant.
-- **RF-10** Bloco **"troca de escritório"**: campos preservados (`ANTERIOR`, `CNPJ_ANTERIOR`,
-  `ULTIMA_COMP`, `INICIO_*`, `FIM_ANTERIOR`, `PRAZO`, `EMAIL_ORIEN`, `CONTATO_NOVO`,
-  `TELEFONE_NOVO`, `EXERCICIO`, `PERIODO_BALANCETE`) — **apenas salvos**, nenhuma ação.
+- **RF-10** Bloco **"migração contábil"** (antes "troca de escritório"): gera e envia dois
+  documentos ao cliente pelo WhatsApp. Ver [migracao-contabil.md](specs/migracao-contabil.md).
 - **RF-11** Validações: CNPJ/CPF (tamanho + dígitos), e-mail, telefone (10–11 díg.),
   honorário > 0, dia 1–31. Rejeitar submit incompleto.
 

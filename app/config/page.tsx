@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getTenantAtual } from "@/lib/tenant";
 import { AppHeader } from "@/components/AppHeader";
+import { temMigracao } from "@/lib/migracao/dados";
+import { MENSAGEM_MIGRACAO_PADRAO } from "@/lib/migracao/mensagem";
 import { ConfigForm } from "@/components/ConfigForm";
 
 export const dynamic = "force-dynamic";
@@ -71,6 +73,9 @@ export default async function ConfigPage({
               whatsappAdmin: tenant.whatsappAdmin ?? "",
               corPrimaria: tenant.corPrimaria,
               mensagemTemplate: tenant.mensagemTemplate,
+              migracaoMensagem: temMigracao(tenant)
+                ? (tenant.migracaoMensagem ?? MENSAGEM_MIGRACAO_PADRAO)
+                : null,
               loteDoDia: tenant.loteDoDia,
               temWebhookOmie: tenant.omieWebhookTokenHash != null,
               clicksignAmbiente: tenant.clicksignAmbiente,

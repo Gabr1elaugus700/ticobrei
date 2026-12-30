@@ -14,7 +14,8 @@ import {
   EST,
   ehErro,
 } from "@/lib/onboarding/status";
-import { retomarOnboarding, reenviarAssinatura } from "@/app/actions/onboarding";
+import { ENVIO, podeReenviar, statusMigracao } from "@/lib/migracao/status";
+import { retomarOnboarding, reenviarAssinatura, reenviarMigracao } from "@/app/actions/onboarding";
 
 export const dynamic = "force-dynamic";
 
@@ -63,9 +64,18 @@ export default async function OnboardingDetailPage({
     await reenviarAssinatura(id);
   }
 
+  async function reenviarDocumentos() {
+    "use server";
+    await reenviarMigracao(id);
+  }
+
+  const envio = onb.migracaoStatus ? statusMigracao(onb.migracaoStatus) : null;
+  const enviando =
+    onb.migracaoStatus === ENVIO.pendente || onb.migracaoStatus === ENVIO.enviando;
+
   return (
     <div className="min-h-screen">
-      {EM_ANDAMENTO.has(onb.status) && <AutoRefresh intervalMs={5000} />}
+      {(EM_ANDAMENTO.has(onb.status) || enviando) && <AutoRefresh intervalMs={5000} />}
       <AppHeader
         tenantNome={tenant.nome}
         email={user.email}
@@ -161,6 +171,61 @@ export default async function OnboardingDetailPage({
           )}
         </div>
 
+        {/* Migração contábil */}
+        {envio && (
+          <div className="mt-5 rounded-2xl border border-line bg-surface p-5 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h2 className="font-display text-[15px] font-semibold text-ink">
+                  Migração contábil
+                </h2>
+                <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${TONE_CLS[envio.tone]}`}>
+                  {envio.label}
+                </span>
+              </div>
+              {podeReenviar(onb.migracaoStatus) && (
+                <form action={reenviarDocumentos}>
+                  <button className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-strong">
+                    Reenviar documentos
+                  </button>
+                </form>
+              )}
+            </div>
+            {onb.migracaoErro && (
+              <p className="mt-2 text-sm text-ink first-letter:uppercase">{onb.migracaoErro}</p>
+            )}
+            {onb.migracaoStatus === ENVIO.incerto && (
+              <p className="mt-1 text-[13px] text-muted">
+                Confira no WhatsApp antes de reenviar: o cliente pode receber de novo.
+              </p>
+            )}
+            {onb.migracaoStatus === ENVIO.pendente && (
+              <p className="mt-2 text-[13px] text-muted">
+                Os documentos saem depois que o contrato segue para assinatura.
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-3">
+              {[
+                { chave: onb.pdfTermoKey, nome: "Termo de Transferência" },
+                { chave: onb.pdfNotificacaoKey, nome: "Notificação de Encerramento" },
+              ].map(
+                ({ chave, nome }) =>
+                  chave && (
+                    <a
+                      key={nome}
+                      href={storage.getUrl(chave)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink shadow-sm transition hover:bg-canvas"
+                    >
+                      {nome}
+                    </a>
+                  )
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Timeline */}
         {onb.eventos.length > 0 && (
           <div className="mt-8">
@@ -173,7 +238,7 @@ export default async function OnboardingDetailPage({
                   <li key={ev.id} className="flex items-start gap-3 px-5 py-3 text-[13px]">
                     <span
                       className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                        ehErro(ev.tipo)
+                        ehErro(ev.tipo) || ev.tipo === "migracao_erro"
                           ? "bg-overdue"
                           : ev.tipo === EST.concluido
                             ? "bg-received"
