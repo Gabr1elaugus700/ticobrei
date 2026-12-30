@@ -54,10 +54,10 @@ async function main() {
   await boss.work(QUEUE_ONBOARDING, { batchSize: 5 }, async (jobs) => {
     await Promise.all(
       jobs.map(async (job) => {
-        const { onboardingId } = job.data as { onboardingId: string };
+        const { onboardingId, status } = job.data as { onboardingId: string; status?: string };
         log.info({ onboardingId }, "avançando onboarding");
         try {
-          await avancarOnboarding(onboardingId);
+          await avancarOnboarding(onboardingId, status);
           log.info({ onboardingId }, "onboarding processado");
         } catch (e) {
           log.error({ err: e, onboardingId }, "onboarding falhou");

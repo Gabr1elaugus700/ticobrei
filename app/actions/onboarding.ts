@@ -99,7 +99,7 @@ export async function criarOnboarding(raw: unknown): Promise<FalhaCriacao> {
     throw e;
   }
 
-  await enfileirarOnboarding(onboardingId);
+  await enfileirarOnboarding(onboardingId, EST.rascunho);
   redirect(`/onboarding/${onboardingId}`);
 }
 
@@ -151,7 +151,7 @@ export async function retomarOnboarding(id: string): Promise<void> {
     throw new Error("Só é possível retomar um onboarding com erro.");
   }
 
-  await enfileirarOnboarding(id);
+  await enfileirarOnboarding(id, onb.status);
   revalidatePath(`/onboarding/${id}`);
 }
 
@@ -169,8 +169,9 @@ export async function reenviarAssinatura(id: string): Promise<void> {
     throw new Error("Onboarding não encontrado.");
   }
 
-  await prisma.onboarding.update({
-    where: { id },
+  // Condicionado à recusa: dois cliques não geram dois envelopes.
+  const { count } = await prisma.onboarding.updateMany({
+    where: { id, status: EST.erroAssinatura },
     data: {
       status: EST.contratoGerado,
       clicksignEnvelopeId: null,
@@ -179,14 +180,13 @@ export async function reenviarAssinatura(id: string): Promise<void> {
       erroMsg: null,
     },
   });
-  await prisma.onboardingEvent.create({
-    data: {
-      onboardingId: id,
-      tipo: "reenvio_assinatura",
-      mensagem: "Reenvio solicitado pelo operador — novo envelope será criado.",
-    },
-  });
-
-  await enfileirarOnboarding(id);
+  if (count > 0) {
+    await logEventoOnboarding(
+      id,
+      "reenvio_assinatura",
+      "Reenvio solicitado pelo operador — novo envelope será criado."
+    );
+    await enfileirarOnboarding(id, EST.contratoGerado);
+  }
   revalidatePath(`/onboarding/${id}`);
 }
