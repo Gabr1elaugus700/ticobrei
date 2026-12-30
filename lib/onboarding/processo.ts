@@ -1,6 +1,7 @@
 import type { Onboarding, Tenant } from "@prisma/client";
 import { prisma } from "../prisma";
 import { log } from "../log";
+import { runExclusive } from "../mutex";
 import { enfileirarOnboarding } from "../queue";
 import { credenciaisOmie, credenciaisClicksign } from "../creds";
 import {
@@ -326,14 +327,26 @@ async function finalizarOnboarding(onb: Onboarding): Promise<void> {
  * Avança o onboarding a partir do status atual. Chamado pelo worker ao criar
  * o onboarding (gera PDF + ClickSign), pelo webhook (status `assinado` → Omie)
  * e na retomada (reexecuta só o passo que falhou).
+ *
+ * Um onboarding por vez: jobs repetidos (ex.: o da criação e o da recuperação
+ * no boot) criariam dois envelopes. `statusEsperado` é o status de quando o job
+ * foi enfileirado; se já mudou, outro job cuidou dele. Jobs antigos não o têm.
  */
-export async function avancarOnboarding(id: string): Promise<void> {
+export async function avancarOnboarding(id: string, statusEsperado?: string): Promise<void> {
+  await runExclusive(`onboarding:${id}`, () => avancar(id, statusEsperado));
+}
+
+async function avancar(id: string, statusEsperado?: string): Promise<void> {
   let onb = await prisma.onboarding.findUnique({
     where: { id },
     include: { tenant: true },
   });
   if (!onb) {
     log.warn({ onboardingId: id }, "onboarding não encontrado");
+    return;
+  }
+  if (statusEsperado && onb.status !== statusEsperado) {
+    log.info({ onboardingId: id, statusEsperado, status: onb.status }, "job repetido ignorado");
     return;
   }
 
@@ -396,14 +409,14 @@ export async function avancarOnboarding(id: string): Promise<void> {
 export async function recuperarOnboardingsOrfaos(): Promise<void> {
   const presos = await prisma.onboarding.findMany({
     where: { status: { in: [...ORFAOS_RETOMAVEIS] } },
-    select: { id: true },
+    select: { id: true, status: true },
   });
   if (presos.length === 0) return;
 
   log.info({ total: presos.length }, "retomando onboardings pendentes");
   for (const o of presos) {
     try {
-      await enfileirarOnboarding(o.id);
+      await enfileirarOnboarding(o.id, o.status);
     } catch (e) {
       log.error({ err: e, onboardingId: o.id }, "falha ao reenfileirar onboarding");
     }

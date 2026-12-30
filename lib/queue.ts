@@ -30,11 +30,17 @@ export async function enfileirarLote(batchId: string): Promise<void> {
   await b.send(QUEUE_LOTE, { batchId });
 }
 
-/** Enfileira um onboarding para o worker avançar o próximo passo. */
-export async function enfileirarOnboarding(onboardingId: string): Promise<void> {
+/**
+ * Enfileira um onboarding para o worker avançar o próximo passo. O job só vale
+ * enquanto o onboarding estiver em `status`: um job repetido não faz nada.
+ */
+export async function enfileirarOnboarding(
+  onboardingId: string,
+  status: string
+): Promise<void> {
   const b = await getBoss();
   await b.createQueue(QUEUE_ONBOARDING);
-  await b.send(QUEUE_ONBOARDING, { onboardingId });
+  await b.send(QUEUE_ONBOARDING, { onboardingId, status });
 }
 
 /** Enfileira o envio dos documentos da migração contábil. */

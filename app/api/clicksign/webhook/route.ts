@@ -67,7 +67,7 @@ export async function POST(req: Request): Promise<Response> {
           mensagem: `Assinatura concluída (webhook: ${evento}).`,
         },
       });
-      await enfileirarOnboarding(onb.id);
+      await enfileirarOnboarding(onb.id, EST.assinado);
     }
   } else if (evento === "refusal") {
     await prisma.onboarding.update({
