@@ -25,6 +25,8 @@ import {
 } from "../omie";
 import { montarHtmlContrato, type DadosContrato } from "../contrato/template";
 import { gerarPdfContrato } from "../contrato/pdf";
+import { iniciarMigracao } from "../migracao/envio";
+import { logEventoOnboarding } from "./evento";
 import { storage, contratoKey, assinadoKey } from "../storage";
 import {
   EST,
@@ -43,20 +45,6 @@ import {
  */
 
 type OnbComTenant = Onboarding & { tenant: Tenant };
-
-async function logEventoOnboarding(
-  onboardingId: string,
-  tipo: string,
-  mensagem?: string | null
-): Promise<void> {
-  try {
-    await prisma.onboardingEvent.create({
-      data: { onboardingId, tipo, mensagem: mensagem ?? null },
-    });
-  } catch (e) {
-    log.warn({ err: e, onboardingId, tipo }, "falha ao gravar evento do onboarding");
-  }
-}
 
 async function marcarErro(
   onboardingId: string,
@@ -197,6 +185,7 @@ async function enviarParaClicksign(onb: OnbComTenant): Promise<void> {
     "enviado_assinatura",
     "Enviado para assinatura do cliente (WhatsApp + e-mail)."
   );
+  await iniciarMigracao(onb);
 }
 
 // ---- Passo 3: pós-assinatura — baixar PDF + Omie (RF-27/28/29/30) ----------

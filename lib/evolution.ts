@@ -7,10 +7,25 @@ import type { EvolutionCreds } from "./creds";
  * Header de autenticação: apikey.
  */
 
+/** Resposta de erro da Evolution. O corpo fica na mensagem, que só vai para o log. */
+export class EvolutionError extends Error {
+  readonly numeroInexistente: boolean;
+  constructor(
+    path: string,
+    readonly status: number,
+    corpo: string
+  ) {
+    super(`Evolution ${path}: HTTP ${status} ${corpo.slice(0, 200)}`);
+    this.name = "EvolutionError";
+    this.numeroInexistente = /"exists"\s*:\s*false/.test(corpo);
+  }
+}
+
 async function evoCall(
   creds: EvolutionCreds,
   path: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  limiteMs?: number
 ): Promise<unknown> {
   const base = creds.baseUrl.replace(/\/+$/, "");
   const url = `${base}/message/${path}/${creds.instance}`;
@@ -22,10 +37,11 @@ async function evoCall(
     },
     body: JSON.stringify(body),
     cache: "no-store",
+    ...(limiteMs ? { signal: AbortSignal.timeout(limiteMs) } : {}),
   });
   if (!res.ok) {
     const txt = await res.text().catch(() => "");
-    throw new Error(`Evolution ${path}: HTTP ${res.status} ${txt.slice(0, 200)}`);
+    throw new EvolutionError(path, res.status, txt);
   }
   return res.json().catch(() => null);
 }
@@ -33,9 +49,10 @@ async function evoCall(
 export function enviarTexto(
   creds: EvolutionCreds,
   numero: string,
-  texto: string
+  texto: string,
+  limiteMs?: number
 ): Promise<unknown> {
-  return evoCall(creds, "sendText", { number: numero, text: texto });
+  return evoCall(creds, "sendText", { number: numero, text: texto }, limiteMs);
 }
 
 export function enviarDocumento(
@@ -50,4 +67,26 @@ export function enviarDocumento(
     media: mediaUrl,
     fileName,
   });
+}
+
+/** Envia um PDF gerado pelo portal, em base64: ele não tem URL pública. */
+export function enviarPdf(
+  creds: EvolutionCreds,
+  numero: string,
+  pdf: Buffer,
+  fileName: string,
+  limiteMs?: number
+): Promise<unknown> {
+  return evoCall(
+    creds,
+    "sendMedia",
+    {
+      number: numero,
+      mediatype: "document",
+      mimetype: "application/pdf",
+      media: pdf.toString("base64"),
+      fileName,
+    },
+    limiteMs
+  );
 }

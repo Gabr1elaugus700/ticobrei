@@ -9,6 +9,7 @@ import { log } from "./log";
 
 export const QUEUE_LOTE = "enviar-lote";
 export const QUEUE_ONBOARDING = "processar-onboarding";
+export const QUEUE_MIGRACAO = "enviar-migracao";
 
 let boss: PgBoss | null = null;
 
@@ -34,4 +35,11 @@ export async function enfileirarOnboarding(onboardingId: string): Promise<void> 
   const b = await getBoss();
   await b.createQueue(QUEUE_ONBOARDING);
   await b.send(QUEUE_ONBOARDING, { onboardingId });
+}
+
+/** Enfileira o envio dos documentos da migração contábil. */
+export async function enfileirarMigracao(onboardingId: string): Promise<void> {
+  const b = await getBoss();
+  await b.createQueue(QUEUE_MIGRACAO);
+  await b.send(QUEUE_MIGRACAO, { onboardingId });
 }

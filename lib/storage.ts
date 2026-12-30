@@ -27,6 +27,14 @@ export function assinadoKey(onboardingId: string): string {
   return `onboarding/${onboardingId}/contrato-assinado.pdf`;
 }
 
+export function termoKey(onboardingId: string): string {
+  return `onboarding/${onboardingId}/Termo_Transferencia.pdf`;
+}
+
+export function notificacaoKey(onboardingId: string): string {
+  return `onboarding/${onboardingId}/Notificacao_Encerramento.pdf`;
+}
+
 /** Implementação v1: bytes no Postgres (modelo StoredFile). */
 export const dbStorage: Storage = {
   async put(key, bytes, opts) {

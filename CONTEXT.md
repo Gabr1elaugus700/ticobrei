@@ -53,3 +53,12 @@ rascunho, sem se misturar com o do dia seguinte.
 ### Conexão do WhatsApp
 Vínculo entre o número de WhatsApp do escritório e o portal, feito por um usuário do
 escritório com QR Code ou código de pareamento. Cada escritório tem uma.
+
+### Migração contábil
+Saída de um cliente do escritório de contabilidade anterior para a Orien. Não é
+"troca de escritório" nem "transferência", que é só um dos documentos.
+
+### Documentos da migração
+O **Termo de Transferência** e a **Notificação de Encerramento**, que o cliente assina
+e encaminha ao escritório anterior. São enviados a ele pelo WhatsApp; esse envio não é
+um **disparo**, que é só de cobrança.

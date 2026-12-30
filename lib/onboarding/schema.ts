@@ -1,48 +1,20 @@
 import { z } from "zod";
 import { digits } from "@/lib/format";
+import {
+  validarCpf,
+  validarCnpj,
+  validarTelefone,
+  validarData,
+  validarNomeCompleto,
+} from "@/lib/validacao";
+import { migracaoSchema, normalizarMigracao, type DadosMigracao } from "@/lib/migracao/dados";
+
+export { validarCpf, validarCnpj, validarTelefone };
 
 /**
  * Validação e normalização do formulário de onboarding (RF-5/6/8/11).
  * Validadores puros (seams de teste) + schema zod do submit.
  */
-
-/** Valida CPF (tamanho + dígitos verificadores). */
-export function validarCpf(cpf: string): boolean {
-  const c = digits(cpf);
-  if (c.length !== 11) return false;
-  if (/^(\d)\1{10}$/.test(c)) return false;
-  const calc = (base: string, pesoIni: number): number => {
-    let soma = 0;
-    for (let i = 0; i < base.length; i++) soma += Number(base[i]) * (pesoIni - i);
-    const r = (soma * 10) % 11;
-    return r === 10 ? 0 : r;
-  };
-  if (calc(c.slice(0, 9), 10) !== Number(c[9])) return false;
-  return calc(c.slice(0, 10), 11) === Number(c[10]);
-}
-
-/** Valida CNPJ (tamanho + dígitos verificadores). */
-export function validarCnpj(cnpj: string): boolean {
-  const c = digits(cnpj);
-  if (c.length !== 14) return false;
-  if (/^(\d)\1{13}$/.test(c)) return false;
-  const pesos1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const pesos2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const calc = (base: string, pesos: number[]): number => {
-    let soma = 0;
-    for (let i = 0; i < pesos.length; i++) soma += Number(base[i]) * pesos[i];
-    const r = soma % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  if (calc(c.slice(0, 12), pesos1) !== Number(c[12])) return false;
-  return calc(c.slice(0, 13), pesos2) === Number(c[13]);
-}
-
-/** Telefone com DDD: 10 (fixo) ou 11 (celular) dígitos. */
-export function validarTelefone(telefone: string): boolean {
-  const n = digits(telefone).length;
-  return n === 10 || n === 11;
-}
 
 /** Separa telefone em DDD (2 díg.) + número (restante). */
 export function separarTelefone(telefone: string): {
@@ -78,7 +50,10 @@ export const onboardingSchema = z.object({
       'A razão social não pode começar com "Cliente" (restrição da Omie).'
     ),
   cnpj: z.string().refine((v) => validarCnpj(v), "CNPJ inválido."),
-  rep: z.string().trim().min(1, "Informe o representante."),
+  rep: z
+    .string()
+    .trim()
+    .refine(validarNomeCompleto, "Informe o nome e o sobrenome do representante, sem números."),
   cpf: z.string().refine((v) => validarCpf(v), "CPF inválido."),
   nacionalidade: z.string().trim().optional(),
   profissao: z.string().trim().optional(),
@@ -111,9 +86,9 @@ export const onboardingSchema = z.object({
   dataAssinatura: z
     .string()
     .trim()
-    .regex(/^\d{2}\/\d{2}\/\d{4}$/, "Data deve estar no formato dd/mm/aaaa."),
-  // Bloco troca de escritório (RF-10): só persistido.
-  trocaEscritorio: z.record(z.unknown()).optional(),
+    .refine((v) => validarData(v), "Informe uma data válida (dd/mm/aaaa)."),
+  // Migração contábil: presente só quando o operador marca a opção.
+  migracao: migracaoSchema.optional(),
 });
 
 export type OnboardingForm = z.infer<typeof onboardingSchema>;
@@ -141,7 +116,8 @@ export type OnboardingNormalizado = {
   diaVencimento: number;
   local: string;
   dataAssinatura: string;
-  trocaEscritorio: Record<string, unknown> | null;
+  migracao: DadosMigracao | null;
+  migracaoMensagem: string | null;
 };
 
 /** Normaliza o formulário validado para o shape persistido/usado nas APIs. */
@@ -170,6 +146,16 @@ export function normalizarOnboarding(d: OnboardingForm): OnboardingNormalizado {
     diaVencimento: d.diaVencimento,
     local: d.local,
     dataAssinatura: d.dataAssinatura,
-    trocaEscritorio: d.trocaEscritorio ?? null,
+    migracao: d.migracao ? normalizarMigracao(d.migracao) : null,
+    migracaoMensagem: d.migracao?.mensagem ?? null,
   };
+}
+
+/** Valida o formulário e devolve a primeira mensagem de cada campo, pelo nome dele. */
+export function errosDoFormulario(raw: unknown): Record<string, string> {
+  const r = onboardingSchema.safeParse(raw);
+  const erros: Record<string, string> = {};
+  if (r.success) return erros;
+  for (const i of r.error.issues) erros[i.path.join(".")] ??= i.message;
+  return erros;
 }
