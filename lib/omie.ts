@@ -384,6 +384,9 @@ export type IncluirContratoInput = {
   molde: MoldeContrato;
 };
 
+/** Dia em que o contrato aparece em "Faturar Hoje" na Omie; igual para todos. */
+const DIA_FATURAMENTO = 1;
+
 /** cCodIntCtr aceita até 20 caracteres; o id (cuid) tem 25. O final é a parte única. */
 const codigoIntegracaoContrato = (onboardingId: string) =>
   onboardingId.slice(-20);
@@ -407,7 +410,7 @@ export function montarIncluirContratoParam(
       cCodSit: "10", // ativo
       dVigInicial: i.dataAssinatura,
       dVigFinal: dataMaisAnos(i.dataAssinatura, 10),
-      nDiaFat: i.diaVencimento,
+      nDiaFat: DIA_FATURAMENTO,
       cTipoFat: "01", // mensal
     },
     infAdic: {

@@ -159,7 +159,7 @@ Base `https://app.omie.com.br/api/v1`, só POST, envelope
   - ⚠️ nome não pode começar com "Cliente".
 - **RF-29 IncluirContrato** — `POST servicos/contrato/`, `call:"IncluirContrato"`:
   - cabeçalho: cliente = `codigo_cliente_omie`; `cNumCtr` = `NUMERO`; `dVigInicial` = data da
-    assinatura; `dVigFinal` = +10 anos; `nDiaFat`/vencimento = `DIA` (fixar dia do mês); tipo de
+    assinatura; `dVigFinal` = +10 anos; `nDiaFat` = **1** (fixo); vencimento = `DIA` (fixar dia do mês); tipo de
     faturamento **mensal**; conta corrente/categoria/serviço = **molde do tenant** (RF-2).
   - item: valor = `HONORARIOS`; descrição/serviço do molde.
   - Campos conforme a [documentação](https://app.omie.com.br/api/v1/servicos/contrato/):

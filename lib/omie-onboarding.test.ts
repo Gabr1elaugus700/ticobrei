@@ -100,7 +100,7 @@ describe("montarIncluirContratoParam", () => {
         cCodSit: "10",
         dVigInicial: "07/12/2026",
         dVigFinal: "07/12/2036",
-        nDiaFat: 20,
+        nDiaFat: 1,
         cTipoFat: "01",
       },
       infAdic: { cCodCateg: "1.01.01", nCodCC: 777 },
