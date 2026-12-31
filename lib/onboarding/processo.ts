@@ -146,12 +146,12 @@ async function enviarParaClicksign(onb: OnbComTenant): Promise<void> {
   if (!docId) {
     const pdf = await storage.get(onb.pdfContratoKey ?? "");
     if (!pdf) throw new Error("PDF do contrato não encontrado no storage.");
-    docId = await adicionarDocumento(
-      creds,
-      envId,
-      `contrato-${onb.numero.replace(/\//g, "-")}.pdf`,
-      pdf.toString("base64")
-    );
+    docId = await adicionarDocumento(creds, envId, {
+      filename: `contrato-${onb.numero.replace(/\//g, "-")}.pdf`,
+      pdfBase64: pdf.toString("base64"),
+      onboardingId: onb.id,
+      tenantId: onb.tenantId,
+    });
     await prisma.onboarding.update({
       where: { id: onb.id },
       data: { clicksignDocumentId: docId },
