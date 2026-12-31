@@ -27,7 +27,6 @@ type TenantData = {
   omieContratoCodServico: string;
   omieContratoContaCorrente: string;
   omieContratoCategoria: string;
-  omieContratoTipoVencimento: string;
 };
 
 const field =
@@ -375,12 +374,12 @@ export function ConfigForm({
         {/* Contrato de Serviço (Omie) */}
         <Section
           title="Contrato de Serviço (Omie)"
-          desc="O molde usado para criar o contrato recorrente na Omie após a assinatura. Valores fornecidos pelo escritório."
+          desc="O molde usado para criar o contrato recorrente na Omie após a assinatura. O portal só cadastra: o faturamento é feito na Omie. Serviço e conta corrente usam o código numérico interno da Omie."
         >
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label className={label} htmlFor="omieContratoCodServico">
-                Código do serviço (nCodServico)
+                Código do serviço
               </label>
               <input
                 id="omieContratoCodServico"
@@ -408,17 +407,6 @@ export function ConfigForm({
                 id="omieContratoCategoria"
                 name="omieContratoCategoria"
                 defaultValue={tenant.omieContratoCategoria}
-                className={field}
-              />
-            </div>
-            <div>
-              <label className={label} htmlFor="omieContratoTipoVencimento">
-                Tipo de vencimento
-              </label>
-              <input
-                id="omieContratoTipoVencimento"
-                name="omieContratoTipoVencimento"
-                defaultValue={tenant.omieContratoTipoVencimento}
                 className={field}
               />
             </div>

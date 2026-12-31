@@ -26,7 +26,7 @@ da **Orien**; assinatura dos sócios da Orien; anexar o PDF de volta na Omie.
 - **RF-1** Estender `Tenant` com credenciais ClickSign **cifradas** (AES-256-GCM, padrão atual):
   `clicksignToken`, `clicksignAmbiente` (`sandbox`|`producao`), `clicksignWebhookSecret`.
 - **RF-2** Estender `Tenant` com o **molde do contrato de serviço** (⏳ Q-J, valores da Orien):
-  serviço/`nCodServico`, conta corrente, categoria, tipo de vencimento. 🔎 nomes exatos no portal.
+  serviço, conta corrente e categoria. O vencimento é sempre dia fixo (`DIA`).
 - **RF-3** Tela de configuração (reaproveitar `ConfigForm`/`app/config`) onde o admin do tenant
   cadastra RF-1 e RF-2. Valores cifrados nunca chegam ao browser (só o servidor lê).
 
@@ -57,7 +57,7 @@ rascunho ──gerar PDF──▶ contrato_gerado ──criar+ativar+notificar e
    │                                                              webhook document_closed
    │                                                                              ▼
    │                                                                          assinado
-   │                                                      UpsertCliente+IncluirContrato+ativar
+   │                                                      UpsertCliente+IncluirContrato (ativo)
    │                                                                              ▼
    └──(qualquer passo falha)──▶ erro_<passo> ──retomar──▶ (reexecuta só o passo)   omie_ok ─▶ concluido
 ```
@@ -159,16 +159,19 @@ Base `https://app.omie.com.br/api/v1`, só POST, envelope
   - ⚠️ nome não pode começar com "Cliente".
 - **RF-29 IncluirContrato** — `POST servicos/contrato/`, `call:"IncluirContrato"`:
   - cabeçalho: cliente = `codigo_cliente_omie`; `cNumCtr` = `NUMERO`; `dVigInicial` = data da
-    assinatura; `dVigFinal` = +10 anos; `nDiaFat`/vencimento = `DIA` (fixar dia do mês); tipo de
+    assinatura; `dVigFinal` = +10 anos; `nDiaFat` = **1** (fixo); vencimento = `DIA` (fixar dia do mês); tipo de
     faturamento **mensal**; conta corrente/categoria/serviço = **molde do tenant** (RF-2).
   - item: valor = `HONORARIOS`; descrição/serviço do molde.
-  - 🔎 Schema exato (nomes dos campos de cabeçalho/itens/parcelas) vem do portal do dev/Postman.
+  - Campos conforme a [documentação](https://app.omie.com.br/api/v1/servicos/contrato/):
+    `cabecalho` (`cTipoFat:"01"`), `infAdic` (`cCodCateg`, `nCodCC`), `vencTextos`
+    (`cTpVenc:"002"`, `nDiaFixo`) e `itemCabecalho` (`codServico`, `quant`, `valorUnit`).
+  - `cCodIntCtr` = últimos 20 caracteres do id do Onboarding (limite da Omie).
   - Guardar `nCodCtr` em `nCodContratoOmie`.
-- **RF-30 Ativar contrato** — contrato precisa ser **ativado** após criado. 🔎 método/flag a
-  confirmar (artigo "Ativando um Contrato de Serviço").
+- **RF-30 Ativar contrato** — o contrato já é incluído ativo (`cCodSit:"10"`), sem segunda chamada.
 - **RF-31 Idempotência:** se `codigo_cliente_omie`/`nCodContratoOmie` já preenchidos, não repetir.
 - **RF-32** Faturamento mensal (`FaturarLoteContrato`), NFS-e e 13º **não** são chamados pelo
-  TicoBrei — responsabilidade da Orien.
+  TicoBrei — responsabilidade da Orien. `omieCall()` só aceita as operações listadas em
+  `OPERACOES_PERMITIDAS`; qualquer outra é recusada antes de sair do portal.
 
 ## 8. Modelo de dados (Prisma)
 
@@ -212,8 +215,8 @@ Base `https://app.omie.com.br/api/v1`, só POST, envelope
 
 ## 12. Dependências em aberto
 
-- ⏳ **Q-J (molde do contrato Omie):** serviço, conta corrente, categoria, tipo de vencimento —
+- ⏳ **Q-J (molde do contrato Omie):** serviço, conta corrente, categoria —
   **da Orien**. Bloqueia o RF-29; não bloqueia o resto.
-- 🔎 Schema exato de `IncluirContrato` e método de **ativação** do contrato (portal do dev).
+- Testar o `IncluirContrato` em um app de teste da Omie.
 - 🔎 Campos `cep`/`complemento`/`pessoa_fisica` do `UpsertCliente` (portal do dev).
 - Confirmar add-ons contratados (RNF-1) com a Orien.

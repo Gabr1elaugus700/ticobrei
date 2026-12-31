@@ -45,10 +45,10 @@ model Tenant {
 
   // Molde do Contrato de Serviço na Omie (valores da Orien; preenchidos na
   // config quando disponíveis). Alimentam o IncluirContrato (RF-2 / RF-29).
-  omieContratoCodServico     String? // nCodServico do serviço de honorários
+  omieContratoCodServico     String? // codServico do serviço de honorários
   omieContratoContaCorrente  String? // conta corrente do faturamento
   omieContratoCategoria      String? // categoria (plano de contas)
-  omieContratoTipoVencimento String? // tipo de vencimento (molde)
+  omieContratoTipoVencimento String? // sem uso: o vencimento é sempre dia fixo
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

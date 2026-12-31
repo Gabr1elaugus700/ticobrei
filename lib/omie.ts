@@ -23,13 +23,33 @@ export class OmieError extends Error {
 
 type OmieFault = { faultstring?: string; faultcode?: string };
 
-async function omieCall<T>(
-  endpoint: string,
-  call: string,
+/**
+ * Únicas operações que o portal pode fazer na Omie: consultas e o cadastro de
+ * cliente e contrato. O faturamento é feito só pelo usuário, dentro da Omie
+ * (RF-32): não incluir aqui FaturarLoteContrato, faturamento de OS nem NFS-e.
+ */
+const OPERACOES_PERMITIDAS = {
+  ListarContasReceber: "financas/contareceber",
+  ListarClientesResumido: "geral/clientes",
+  ConsultarCliente: "geral/clientes",
+  ObterBoleto: "financas/contareceberboleto",
+  ObterPix: "financas/pix",
+  UpsertCliente: "geral/clientes",
+  IncluirContrato: "servicos/contrato",
+} as const;
+
+export type OperacaoOmie = keyof typeof OPERACOES_PERMITIDAS;
+
+/** Exportada para o teste da trava; use as funções específicas abaixo. */
+export async function omieCall<T>(
+  call: OperacaoOmie,
   param: Record<string, unknown>,
   creds: OmieCreds
 ): Promise<T> {
-  const res = await fetch(`${OMIE_BASE}/${endpoint}/`, {
+  if (!Object.hasOwn(OPERACOES_PERMITIDAS, call)) {
+    throw new OmieError(call, "operação não permitida pelo portal");
+  }
+  const res = await fetch(`${OMIE_BASE}/${OPERACOES_PERMITIDAS[call]}/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -111,7 +131,6 @@ export async function listarTitulos(
 
   do {
     const resp = await omieCall<ListarContasReceberResp>(
-      "financas/contareceber",
       "ListarContasReceber",
       { ...base, pagina },
       creds
@@ -150,7 +169,6 @@ export async function mapaClientes(
 
   do {
     const resp = await omieCall<ListarClientesResumidoResp>(
-      "geral/clientes",
       "ListarClientesResumido",
       {
         pagina,
@@ -190,7 +208,6 @@ export async function consultarCliente(
   creds: OmieCreds
 ): Promise<OmieCliente> {
   return omieCall<OmieCliente>(
-    "geral/clientes",
     "ConsultarCliente",
     { codigo_cliente_omie: Number(codCliente) },
     creds
@@ -230,7 +247,6 @@ export async function obterBoleto(
   creds: OmieCreds
 ): Promise<OmieBoleto> {
   return omieCall<OmieBoleto>(
-    "financas/contareceberboleto",
     "ObterBoleto",
     { nCodTitulo: Number(nCodTitulo) },
     creds
@@ -248,7 +264,6 @@ export async function obterPix(
   creds: OmieCreds
 ): Promise<OmiePix> {
   return omieCall<OmiePix>(
-    "financas/pix",
     "ObterPix",
     { nCodTitulo: Number(nCodTitulo) },
     creds
@@ -340,7 +355,6 @@ export async function upsertCliente(
   param: Record<string, unknown>
 ): Promise<string> {
   const r = await omieCall<UpsertClienteResp>(
-    "geral/clientes",
     "UpsertCliente",
     param,
     creds
@@ -358,11 +372,10 @@ export type MoldeContrato = {
   codServico: string | null;
   contaCorrente: string | null;
   categoria: string | null;
-  tipoVencimento: string | null;
 };
 
 export type IncluirContratoInput = {
-  onboardingId: string; // cCodIntCtr (idempotência)
+  onboardingId: string; // gera o cCodIntCtr (idempotência)
   codigoClienteOmie: string;
   numero: string; // cNumCtr
   honorarios: number;
@@ -371,42 +384,53 @@ export type IncluirContratoInput = {
   molde: MoldeContrato;
 };
 
+/** Dia em que o contrato aparece em "Faturar Hoje" na Omie; igual para todos. */
+const DIA_FATURAMENTO = 1;
+
+/** cCodIntCtr aceita até 20 caracteres; o id (cuid) tem 25. O final é a parte única. */
+const codigoIntegracaoContrato = (onboardingId: string) =>
+  onboardingId.slice(-20);
+
 /**
  * Monta o `param` do IncluirContrato — função pura (seam de teste).
  * Vigência: dVigInicial = data da assinatura; dVigFinal = +10 anos (Q-K).
- * Faturamento mensal, dia fixo = diaVencimento. Serviço/conta/categoria vêm
- * do molde do tenant.
+ * O contrato já nasce ativo, mensal e com vencimento em dia fixo. Isso só o
+ * deixa disponível para faturar: quem fatura é o usuário, na Omie.
  *
- * 🔎 Schema exato (nomes de cabeçalho/itens/parcelas) a confirmar no portal do
- * dev / Postman. Os nomes abaixo são a melhor aproximação da doc da Omie e
- * devem ser validados no app de teste antes do go-live.
+ * Campos conforme https://app.omie.com.br/api/v1/servicos/contrato/
  */
 export function montarIncluirContratoParam(
   i: IncluirContratoInput
 ): Record<string, unknown> {
   return {
     cabecalho: {
-      cCodIntCtr: i.onboardingId,
+      cCodIntCtr: codigoIntegracaoContrato(i.onboardingId),
       nCodCli: Number(i.codigoClienteOmie),
       cNumCtr: i.numero,
+      cCodSit: "10", // ativo
       dVigInicial: i.dataAssinatura,
       dVigFinal: dataMaisAnos(i.dataAssinatura, 10),
-      nDiaFat: i.diaVencimento,
-      cTipoFat: "M", // M = mensal 🔎
-      ...(i.molde.tipoVencimento ? { cTipoVenc: i.molde.tipoVencimento } : {}),
+      nDiaFat: DIA_FATURAMENTO,
+      cTipoFat: "01", // mensal
+    },
+    infAdic: {
+      ...(i.molde.categoria ? { cCodCateg: i.molde.categoria } : {}),
       ...(i.molde.contaCorrente
         ? { nCodCC: Number(i.molde.contaCorrente) }
         : {}),
+    },
+    vencTextos: {
+      cTpVenc: "002", // dia fixo do mês
+      nDiaFixo: i.diaVencimento,
     },
     itensContrato: [
       {
         itemCabecalho: {
           ...(i.molde.codServico
-            ? { nCodServico: Number(i.molde.codServico) }
+            ? { codServico: Number(i.molde.codServico) }
             : {}),
-          valorUnitario: i.honorarios,
-          quantidade: 1,
-          ...(i.molde.categoria ? { cCodCategoria: i.molde.categoria } : {}),
+          quant: 1,
+          valorUnit: i.honorarios,
         },
       },
     ],
@@ -421,7 +445,6 @@ export async function incluirContrato(
   param: Record<string, unknown>
 ): Promise<string> {
   const r = await omieCall<IncluirContratoResp>(
-    "servicos/contrato",
     "IncluirContrato",
     param,
     creds
@@ -430,21 +453,4 @@ export async function incluirContrato(
     throw new OmieError("IncluirContrato", "resposta sem nCodCtr");
   }
   return String(r.nCodCtr);
-}
-
-/**
- * RF-30: ativa o contrato recém-criado ("Ativando um Contrato de Serviço").
- * 🔎 Método/flag a confirmar no portal do dev — abaixo está a melhor
- * aproximação (AlterarContrato com situação ATIVO). Validar no app de teste.
- */
-export async function ativarContrato(
-  creds: OmieCreds,
-  nCodCtr: string
-): Promise<void> {
-  await omieCall<Record<string, unknown>>(
-    "servicos/contrato",
-    "AlterarContrato",
-    { cabecalho: { nCodCtr: Number(nCodCtr), cSituacao: "ATIVO" } },
-    creds
-  );
 }

@@ -82,7 +82,6 @@ export default async function ConfigPage({
               omieContratoCodServico: tenant.omieContratoCodServico ?? "",
               omieContratoContaCorrente: tenant.omieContratoContaCorrente ?? "",
               omieContratoCategoria: tenant.omieContratoCategoria ?? "",
-              omieContratoTipoVencimento: tenant.omieContratoTipoVencimento ?? "",
             }}
           />
         )}
