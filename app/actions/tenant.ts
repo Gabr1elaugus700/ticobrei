@@ -52,7 +52,6 @@ const schema = z.object({
   omieContratoCodServico: z.string().optional(),
   omieContratoContaCorrente: z.string().optional(),
   omieContratoCategoria: z.string().optional(),
-  omieContratoTipoVencimento: z.string().optional(),
 });
 
 export async function salvarConfig(formData: FormData): Promise<void> {
@@ -107,7 +106,6 @@ export async function salvarConfig(formData: FormData): Promise<void> {
   data.omieContratoCodServico = d.omieContratoCodServico?.trim() || null;
   data.omieContratoContaCorrente = d.omieContratoContaCorrente?.trim() || null;
   data.omieContratoCategoria = d.omieContratoCategoria?.trim() || null;
-  data.omieContratoTipoVencimento = d.omieContratoTipoVencimento?.trim() || null;
 
   await prisma.tenant.update({ where: { id: tenant.id }, data });
 

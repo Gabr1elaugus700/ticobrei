@@ -16,12 +16,10 @@ import {
   normalizarTelefone,
 } from "../clicksign";
 import {
-  OmieError,
   montarUpsertClienteParam,
   upsertCliente,
   montarIncluirContratoParam,
   incluirContrato,
-  ativarContrato,
   type MoldeContrato,
 } from "../omie";
 import { montarHtmlContrato, type DadosContrato } from "../contrato/template";
@@ -256,7 +254,6 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
       codServico: tenant.omieContratoCodServico,
       contaCorrente: tenant.omieContratoContaCorrente,
       categoria: tenant.omieContratoCategoria,
-      tipoVencimento: tenant.omieContratoTipoVencimento,
     };
     nCodCtr = await incluirContrato(
       omie,
@@ -281,18 +278,7 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
     );
   }
 
-  // 3.4 — ativar o contrato (tolerante: reativar não deve quebrar a retomada).
-  try {
-    await ativarContrato(omie, nCodCtr);
-  } catch (e) {
-    if (!(e instanceof OmieError)) throw e;
-    log.warn(
-      { err: e, onboardingId: onb.id },
-      "ativarContrato tolerado na retomada"
-    );
-  }
-
-  // Omie concluída (cliente + contrato criados e ativados): checkpoint
+  // Omie concluída (cliente + contrato, já criado ativo): checkpoint
   // retomável antes da finalização — spec §4: assinado → omie_ok → concluido.
   await prisma.onboarding.update({
     where: { id: onb.id },
@@ -301,7 +287,7 @@ async function processarPosAssinatura(onb0: OnbComTenant): Promise<void> {
   await logEventoOnboarding(
     onb.id,
     EST.omieOk,
-    "Cliente e contrato de serviço criados e ativados na Omie."
+    "Cliente e contrato de serviço cadastrados na Omie. O faturamento é feito por lá."
   );
 }
 

@@ -1,9 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   decodeEntidadesHtml,
   dataMaisAnos,
   montarUpsertClienteParam,
   montarIncluirContratoParam,
+  incluirContrato,
+  omieCall,
+  type OperacaoOmie,
   type UpsertClienteInput,
   type IncluirContratoInput,
 } from "@/lib/omie";
@@ -84,42 +87,82 @@ const contrato: IncluirContratoInput = {
     codServico: "555",
     contaCorrente: "777",
     categoria: "1.01.01",
-    tipoVencimento: "30",
   },
 };
 
 describe("montarIncluirContratoParam", () => {
-  it("monta o cabeçalho com vigência +10 anos e dia fixo de faturamento", () => {
-    const p = montarIncluirContratoParam(contrato) as {
-      cabecalho: Record<string, unknown>;
-    };
-    expect(p.cabecalho.cCodIntCtr).toBe("onb_abc");
-    expect(p.cabecalho.nCodCli).toBe(9001);
-    expect(p.cabecalho.cNumCtr).toBe("2026/00001");
-    expect(p.cabecalho.dVigInicial).toBe("07/12/2026");
-    expect(p.cabecalho.dVigFinal).toBe("07/12/2036");
-    expect(p.cabecalho.nDiaFat).toBe(20);
+  it("usa os campos documentados pela Omie", () => {
+    expect(montarIncluirContratoParam(contrato)).toEqual({
+      cabecalho: {
+        cCodIntCtr: "onb_abc",
+        nCodCli: 9001,
+        cNumCtr: "2026/00001",
+        cCodSit: "10",
+        dVigInicial: "07/12/2026",
+        dVigFinal: "07/12/2036",
+        nDiaFat: 20,
+        cTipoFat: "01",
+      },
+      infAdic: { cCodCateg: "1.01.01", nCodCC: 777 },
+      vencTextos: { cTpVenc: "002", nDiaFixo: 20 },
+      itensContrato: [
+        { itemCabecalho: { codServico: 555, quant: 1, valorUnit: 280 } },
+      ],
+    });
   });
 
-  it("leva o honorário como valor do item e o serviço do molde", () => {
-    const p = montarIncluirContratoParam(contrato) as {
-      itensContrato: { itemCabecalho: Record<string, unknown> }[];
-    };
-    const item = p.itensContrato[0].itemCabecalho;
-    expect(item.valorUnitario).toBe(280);
-    expect(item.nCodServico).toBe(555);
+  it("limita o código de integração a 20 caracteres, sem perder a parte única", () => {
+    const codigo = (onboardingId: string) =>
+      (
+        montarIncluirContratoParam({ ...contrato, onboardingId }) as {
+          cabecalho: { cCodIntCtr: string };
+        }
+      ).cabecalho.cCodIntCtr;
+    const a = codigo("cmabcdefg0001xyz1abcdefg1");
+    expect(a).toHaveLength(20);
+    expect(a).not.toBe(codigo("cmabcdefg0001xyz1abcdefg2"));
+    expect(a).toBe(codigo("cmabcdefg0001xyz1abcdefg1"));
   });
 
   it("omite campos do molde ainda não preenchidos (pendência Orien)", () => {
     const p = montarIncluirContratoParam({
       ...contrato,
-      molde: { codServico: null, contaCorrente: null, categoria: null, tipoVencimento: null },
-    }) as {
-      cabecalho: Record<string, unknown>;
-      itensContrato: { itemCabecalho: Record<string, unknown> }[];
-    };
-    expect("nCodCC" in p.cabecalho).toBe(false);
-    expect("cTipoVenc" in p.cabecalho).toBe(false);
-    expect("nCodServico" in p.itensContrato[0].itemCabecalho).toBe(false);
+      molde: { codServico: null, contaCorrente: null, categoria: null },
+    });
+    expect(p.infAdic).toEqual({});
+    expect(p.itensContrato).toEqual([
+      { itemCabecalho: { quant: 1, valorUnit: 280 } },
+    ]);
+  });
+});
+
+describe("o portal só cadastra na Omie, nunca fatura (RF-32)", () => {
+  const creds = { appKey: "k", appSecret: "s" };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(["FaturarLoteContrato", "FaturarOS", "AlterarContrato", "toString"])(
+    "recusa %s antes de chamar a Omie",
+    async (call) => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(omieCall(call as OperacaoOmie, {}, creds)).rejects.toThrow(
+        "operação não permitida"
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("cadastra o contrato com uma única chamada, IncluirContrato", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init: { body: string }) =>
+        new Response(JSON.stringify({ nCodCtr: 42 }))
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const param = montarIncluirContratoParam(contrato);
+    expect(await incluirContrato(creds, param)).toBe("42");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://app.omie.com.br/api/v1/servicos/contrato/");
+    expect(JSON.parse(init.body).call).toBe("IncluirContrato");
   });
 });
