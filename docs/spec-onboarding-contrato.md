@@ -102,8 +102,10 @@ sem "Bearer"), `Content-Type` e `Accept` = `application/vnd.api+json`. Corpo JSO
 - **RF-19 Adicionar documento (upload)** — `POST /envelopes/{id}/documents`
   ```json
   {"data":{"type":"documents","attributes":{"filename":"contrato-<NUMERO>.pdf",
-    "content_base64":"data:application/pdf;base64,<...>"}}}
+    "content_base64":"data:application/pdf;base64,<...>",
+    "metadata":{"onboardingId":"<id>","tenantId":"<id>"}}}}
   ```
+  A `metadata` do documento é a que volta nos avisos do webhook.
   Guardar `data.id` em `clicksignDocumentId`.
 - **RF-20 Adicionar signatário (cliente)** — `POST /envelopes/{id}/signers`
   ```json
@@ -132,8 +134,9 @@ sem "Bearer"), `Content-Type` e `Accept` = `application/vnd.api+json`. Corpo JSO
   Guardar o `secret` (HMAC) em `clicksignWebhookSecret`.
 - **RF-26** Endpoint `POST /api/clicksign/webhook` (rota Next.js):
   - verifica o **HMAC** com o `secret` do tenant;
-  - identifica o Onboarding por `metadata.onboardingId` (ou pelo `document.key`);
-  - em `document_closed`/`auto_close` → estado `assinado`, dispara §7;
+  - identifica o Onboarding por `document.metadata.onboardingId`; sem ele, registra no log e responde 202;
+  - em `document_closed` → estado `assinado`, dispara §7;
+  - em `auto_close` → sem ação (o PDF assinado pode ainda não estar pronto);
   - em `refusal` → estado `erro_assinatura` (operador decide reenviar).
 - **RF-27 Baixar o PDF assinado** — `GET /envelopes/{id}/documents/{docId}` →
   `data.links.files.signed` (expira em **5 min** → baixar na hora) → salvar (`pdfAssinadoUrl`, §9).

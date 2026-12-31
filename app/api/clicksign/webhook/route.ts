@@ -4,7 +4,9 @@ import {
   verificarHmac,
   extrairOnboardingId,
   extrairEventoWebhook,
+  extrairDocumentKey,
 } from "@/lib/clicksign";
+import { log, mascarar } from "@/lib/log";
 import { enfileirarOnboarding } from "@/lib/queue";
 import { EST, JA_PROCESSADO } from "@/lib/onboarding/status";
 
@@ -12,9 +14,11 @@ export const dynamic = "force-dynamic";
 
 /**
  * Webhook do ClickSign (RF-26). Roteia o evento ao onboarding por
- * `metadata.onboardingId`, verifica o HMAC com o segredo do tenant sobre o
+ * `document.metadata.onboardingId`, verifica o HMAC com o segredo do tenant sobre o
  * corpo cru e avança a máquina de estados:
- *  - document_closed / auto_close → `assinado` (dispara a parte Omie);
+ *  - document_closed → `assinado` (dispara a parte Omie);
+ *  - auto_close → sem ação: vem logo após a última assinatura, quando o PDF
+ *    assinado pode ainda não estar pronto;
  *  - refusal → `erro_assinatura` (operador decide reenviar).
  */
 export async function POST(req: Request): Promise<Response> {
@@ -29,7 +33,16 @@ export async function POST(req: Request): Promise<Response> {
 
   const onboardingId = extrairOnboardingId(body);
   if (!onboardingId) {
-    // Sem roteamento possível: aceita e ignora (não é erro do ClickSign).
+    // Sem roteamento possível: aceita e ignora (não é erro do ClickSign). O
+    // aviso ainda não foi autenticado: só o evento e a chave vão para o log.
+    const evento = extrairEventoWebhook(body);
+    log.warn(
+      {
+        evento: evento && mascarar(evento.slice(0, 60)),
+        documentKey: extrairDocumentKey(body),
+      },
+      "aviso da ClickSign sem onboardingId"
+    );
     return new Response("sem onboardingId", { status: 202 });
   }
 
@@ -53,7 +66,7 @@ export async function POST(req: Request): Promise<Response> {
 
   const evento = extrairEventoWebhook(body);
 
-  if (evento === "document_closed" || evento === "auto_close") {
+  if (evento === "document_closed") {
     // Só avança se ainda não passou pela Omie (idempotente contra reentregas).
     if (!JA_PROCESSADO.has(onb.status)) {
       await prisma.onboarding.update({

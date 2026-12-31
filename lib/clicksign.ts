@@ -42,7 +42,7 @@ export class ClicksignError extends Error {
 // Builders puros (corpo JSON:API) — seams de teste, sem rede.
 // ---------------------------------------------------------------------------
 
-/** RF-18: criar envelope. `metadata` roteia o webhook ao onboarding. */
+/** RF-18: criar envelope. */
 export function envelopeBody(args: {
   nome: string;
   onboardingId: string;
@@ -62,10 +62,15 @@ export function envelopeBody(args: {
   };
 }
 
-/** RF-19: adicionar documento por upload (base64 com prefixo data URI). */
+/**
+ * RF-19: adicionar documento por upload (base64 com prefixo data URI). A
+ * `metadata` do documento, e não a do envelope, volta nos avisos do webhook.
+ */
 export function documentBody(args: {
   filename: string;
   pdfBase64: string;
+  onboardingId: string;
+  tenantId: string;
 }): object {
   return {
     data: {
@@ -73,6 +78,7 @@ export function documentBody(args: {
       attributes: {
         filename: args.filename,
         content_base64: `data:application/pdf;base64,${args.pdfBase64}`,
+        metadata: { onboardingId: args.onboardingId, tenantId: args.tenantId },
       },
     },
   };
@@ -188,17 +194,19 @@ export function verificarHmac(
 }
 
 // ---------------------------------------------------------------------------
-// Extração do payload do webhook (JSON:API / v1.9) — RF-26.
-// 🔎 A forma exata do payload varia entre v1.9 e v3; os caminhos abaixo cobrem
-// os mais prováveis e devem ser confirmados com um evento real no sandbox.
+// Extração do payload do webhook — RF-26. Pela documentação, o aviso é
+// `{ event: { name }, document: { key, metadata } }`.
+// 🔎 Falta confirmar com um evento real no sandbox; os outros caminhos ficam
+// como alternativa.
 // ---------------------------------------------------------------------------
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** Acha o onboardingId gravado em `metadata` ao criar o envelope. */
+/** Acha o onboardingId gravado em `metadata` ao adicionar o documento. */
 export function extrairOnboardingId(payload: unknown): string | null {
   const p = payload as any;
   return (
+    p?.document?.metadata?.onboardingId ??
     p?.data?.metadata?.onboardingId ??
     p?.metadata?.onboardingId ??
     p?.envelope?.metadata?.onboardingId ??
@@ -213,6 +221,12 @@ export function extrairEventoWebhook(payload: unknown): string | null {
   const p = payload as any;
   const nome = p?.event?.name ?? p?.event ?? p?.data?.event ?? p?.type ?? null;
   return typeof nome === "string" ? nome : null;
+}
+
+/** Chave do documento no aviso; ignora o que não for um UUID. */
+export function extrairDocumentKey(payload: unknown): string | null {
+  const key = (payload as any)?.document?.key;
+  return typeof key === "string" && /^[0-9a-f-]{36}$/i.test(key) ? key : null;
 }
 
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -277,8 +291,7 @@ export async function criarEnvelope(
 export async function adicionarDocumento(
   creds: ClicksignCreds,
   envelopeId: string,
-  filename: string,
-  pdfBase64: string
+  args: { filename: string; pdfBase64: string; onboardingId: string; tenantId: string }
 ): Promise<string> {
   return lerId(
     await csCall(
@@ -286,7 +299,7 @@ export async function adicionarDocumento(
       "adicionar documento",
       "POST",
       `/envelopes/${envelopeId}/documents`,
-      documentBody({ filename, pdfBase64 })
+      documentBody(args)
     )
   );
 }

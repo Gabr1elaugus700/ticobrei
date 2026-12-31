@@ -5,6 +5,7 @@ import {
   envelopeBody,
   extrairOnboardingId,
   extrairEventoWebhook,
+  extrairDocumentKey,
   documentBody,
   signerBody,
   requisitoAssinarBody,
@@ -43,14 +44,20 @@ describe("envelopeBody", () => {
 });
 
 describe("documentBody", () => {
-  it("prefixa o base64 com o data URI de PDF", () => {
-    const b = documentBody({ filename: "contrato-2026-00001.pdf", pdfBase64: "QUJD" }) as {
-      data: { attributes: { filename: string; content_base64: string } };
+  it("prefixa o base64 com o data URI de PDF e leva a metadata do webhook", () => {
+    const b = documentBody({
+      filename: "contrato-2026-00001.pdf",
+      pdfBase64: "QUJD",
+      onboardingId: "onb_1",
+      tenantId: "ten_1",
+    }) as {
+      data: { attributes: { filename: string; content_base64: string; metadata: object } };
     };
     expect(b.data.attributes.filename).toBe("contrato-2026-00001.pdf");
     expect(b.data.attributes.content_base64).toBe(
       "data:application/pdf;base64,QUJD"
     );
+    expect(b.data.attributes.metadata).toEqual({ onboardingId: "onb_1", tenantId: "ten_1" });
   });
 });
 
@@ -163,6 +170,19 @@ describe("verificarHmac", () => {
 });
 
 describe("extração do webhook", () => {
+  it("lê o aviso no formato da documentação (metadata do documento)", () => {
+    const key = "0a1b2c3d-0000-4000-8000-000000000001";
+    const aviso = {
+      event: { name: "document_closed" },
+      document: { key, status: "closed", metadata: { onboardingId: "onb_1" } },
+    };
+    expect(extrairOnboardingId(aviso)).toBe("onb_1");
+    expect(extrairEventoWebhook(aviso)).toBe("document_closed");
+    expect(extrairDocumentKey(aviso)).toBe(key);
+    expect(extrairOnboardingId({ document: { key, metadata: {} } })).toBeNull();
+    expect(extrairDocumentKey({ document: { key: "fulano@acme.com" } })).toBeNull();
+  });
+
   it("acha o onboardingId na metadata (vários formatos)", () => {
     expect(extrairOnboardingId({ data: { metadata: { onboardingId: "onb_1" } } })).toBe("onb_1");
     expect(extrairOnboardingId({ metadata: { onboardingId: "onb_2" } })).toBe("onb_2");
